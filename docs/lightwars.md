@@ -516,3 +516,25 @@ redemarrage du service — le meme telephone recevait un identifiant neuf et per
 couleur, exception comprise. Le salon accepte desormais celui que le client presente des
 lors qu'il en a la forme. Ce n'est pas un secret : c'est le lien de la partie qui protege
 l'acces, et tout le monde le partage deja.
+
+## « Ca bloque a "on regarde" en boucle » (24 decembre 2026)
+
+Une **ligne survivante**. Le retrait du visage avait laisse, dans `ouvreLeHaut()`, un
+`human.config.face.enabled = true` — et les modeles de visage, eux, n'etaient plus
+livres. `human.detect` partait donc chercher `blazeface.json`, recevait un 404 et
+**n'en revenait pas** : l'ecran restait sur « on regarde… », sans erreur, sans fin.
+
+Trois corrections, et la deuxieme vaut pour tout le reste du jeu :
+
+- la ligne est partie, et le **banc lit desormais le TEXTE des fichiers** pour verifier
+  qu'aucun `face.enabled = true` ne revient. Une ligne qui ne s'execute que sur un ecran
+  precis n'est pas attrapee autrement ;
+- **une detection est bornee dans le temps** (`Promise.race`, 20 s). On ne prevoira
+  jamais tout ce qui peut manquer a un modele ; on sait borner l'attente ;
+- **a defaut de corps detecte, on lit le cadre qu'on a dessine**. L'utilisateur y a mis
+  son t-shirt — c'est le contrat de l'ecran — donc cette zone vaut mieux qu'un refus.
+
+**Et le modele se chauffe a l'accueil.** La toute premiere detection compile ses
+programmes graphiques : **14 s** sur le processeur du serveur, **5 s** ensuite. La payer
+pendant qu'on lit l'ecran d'accueil vaut mieux que la payer au declic de la photo — ou
+au premier coup de feu.

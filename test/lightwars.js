@@ -485,8 +485,22 @@ function dansLaPage(url, exprs, attente) {
   return tous;
 }
 
+/* LA PAGE NE DOIT PLUS JAMAIS RALLUMER LE VISAGE. Ses modeles ne sont plus livres : une
+ * seule ligne oubliee (`face.enabled = true`, restee apres le retrait) suffisait a figer
+ * l'ecran de la photo sur « on regarde… », parce que `human` attendait un fichier
+ * absent. Ca se verifie dans le TEXTE du fichier — c'est la seule facon d'attraper une
+ * ligne qui ne s'execute que sur un ecran precis. */
+function sourceSansVisage() {
+  for (const f of ['jeu.js', 'robots.js', 'armes.js']) {
+    const t = fs.readFileSync(path.join(RACINE, 'public', 'jeu', 'lw', f), 'utf8');
+    const lignes = t.split('\n').filter((l) => /face\.(enabled|description)\s*=\s*true/.test(l));
+    ok(`${f} ne rallume aucun modele de visage`, lignes.length, 0);
+  }
+}
+
 setTimeout(async () => {
   SECRET = secretDuBanc();
+  sourceSansVisage();
   await arbitrage();
   await installable();
 

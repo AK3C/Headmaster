@@ -737,7 +737,9 @@ $('#bEntrer').onclick = async () => {
  * exactement comme le jeu le lira sur un adversaire ; sinon il est pris sous le menton.
  */
 async function ouvreLeHaut() {
-  human.config.face.enabled = true;
+  /* NE JAMAIS RALLUMER LE VISAGE : ses modeles ne sont plus livres. Cette ligne a
+     survecu au retrait du 24 decembre, et `human.detect` restait bloque a tenter de
+     telecharger un fichier absent — l'ecran affichait « on regarde… » sans fin. */
   human.config.body.enabled = true;
   $('#errHaut').textContent = '';
   ecran('ecrHaut');
@@ -756,17 +758,23 @@ $('#bPriseH').onclick = async () => {
     c.width = V.videoWidth; c.height = V.videoHeight;
     const ctx = c.getContext('2d', { willReadFrequently: true });
     ctx.drawImage(V, 0, 0);
-    const r = await human.detect(c);
+    /* UNE DETECTION QUI PEND NE DOIT PAS FIGER L'ECRAN. On ne saura jamais prevoir tout
+       ce qui peut manquer a un modele ; on sait, en revanche, borner l'attente. */
+    const r = await Promise.race([
+      human.detect(c),
+      new Promise((_, non) => setTimeout(() => non(new Error('la caméra n\'a rien rendu — réessaie')), 20000)),
+    ]);
     const corps = (r?.body || []).sort((a, b) => b.box[2] - a.box[2])[0];
-    const tete = (r?.face || []).sort((a, b) => b.box[2] - a.box[2])[0];
     let sig = corps ? signatureCouleur(ctx, torseDuCorps(corps)) : null;
-    if (!sig && tete) sig = signatureCouleur(ctx, torseSousLaTete(tete.box, c));
+    /* A DEFAUT DE CORPS, LE CADRE QU'ON A DESSINE. L'utilisateur a mis son t-shirt
+       dedans — c'est le contrat de l'ecran — donc cette zone-la vaut mieux que rien.
+       Les proportions sont celles de `#cadreBuste` : l'apercu prend le format de la
+       camera, il n'y a donc pas de recadrage a compenser. */
+    if (!sig) sig = signatureCouleur(ctx, [c.width * 0.14, c.height * 0.42, c.width * 0.72, c.height * 0.40]);
     if (!sig) throw new Error('on ne voit pas ton haut — recule et remets ta tête en haut');
     const rep = await envoie('visage', { couleur: sig });
     bip(880, 0.07);
     coupe(camSelfie); camSelfie = null;
-    human.config.face.enabled = false;
-    human.config.body.enabled = true;
     if (rep.sosie) annonce(rep.sosie + ' est habillé pareil', '#e0a33a');
     rejoinsLaPartie(VUE);
   } catch (e) { $('#errHaut').textContent = e.message; }
@@ -857,6 +865,18 @@ if ('serviceWorker' in navigator) {
   try {
     human = new Human.Human(cfg);
     await human.load();
+    /* ON CHAUFFE LE MODELE TOUT DE SUITE. La toute premiere detection compile ses
+       programmes graphiques et coute des secondes — mesure sur le processeur du
+       serveur : 14 s la premiere, 2,4 s les suivantes. La payer a l'accueil, pendant
+       qu'on lit l'ecran, vaut mieux que la payer au declic de la photo ou au premier
+       coup de feu. */
+    (async () => {
+      try {
+        const c = document.createElement('canvas'); c.width = 128; c.height = 96;
+        c.getContext('2d').fillRect(0, 0, 128, 96);
+        await human.detect(c);
+      } catch { /* si elle echoue, la premiere vraie detection la refera */ }
+    })();
     $('#chargeEntree').textContent = '';
     $('#bEntrer').disabled = false;
     $('#bSolo').disabled = false;
