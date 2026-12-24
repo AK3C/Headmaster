@@ -128,17 +128,30 @@ const MEMOIRE = new Map();          /* prenom en minuscules -> { couleur } */
 const MEM_MAX = 12;                 /* une famille, pas un annuaire */
 const cle = (nom) => String(nom || '').trim().toLowerCase();
 
+/* UNE COULEUR NE SE GARDE PAS D'UN JOUR A L'AUTRE (24 decembre 2026). Tant que
+ * l'identite tenait a un visage, retrouver un prenom suffisait. Depuis qu'elle tient au
+ * VETEMENT, une couleur gardee est un piege : on se change, et le salon continuerait de
+ * designer quelqu'un par un t-shirt qu'il ne porte plus. **On redemande la photo.**
+ *
+ * Une seule exception, et elle est etroite : LE MEME APPAREIL qui revient dans les
+ * minutes qui suivent. C'est le telephone qu'on verrouille, l'onglet qu'on recharge, la
+ * connexion qui saute en pleine partie — et la, ressortir faire une photo serait absurde.
+ */
+const MEM_FRAIS = 10 * 60 * 1000;
+
 function memoriseVisage(j) {
   if (!j || !j.nom || !j.couleur) return;
   MEMOIRE.delete(cle(j.nom));       /* re-poser la cle la remet en fin : les plus vieux sortent */
-  MEMOIRE.set(cle(j.nom), { couleur: j.couleur });
+  MEMOIRE.set(cle(j.nom), { couleur: j.couleur, id: j.id, quand: maintenant() });
   while (MEMOIRE.size > MEM_MAX) MEMOIRE.delete(MEMOIRE.keys().next().value);
   rangeMemoire();
 }
 
-function retrouveVisage(j, nom) {
+function retrouveVisage(j, nom, id) {
   const m = MEMOIRE.get(cle(nom));
   if (!m || !m.couleur) return false;
+  if (m.id !== id) return false;                              /* un autre telephone : il se montre */
+  if (maintenant() - (m.quand || 0) > MEM_FRAIS) return false; /* trop vieux : il s'est change */
   j.couleur = m.couleur;
   return true;
 }
@@ -369,7 +382,13 @@ async function api(req, res, route, u) {
     const nom = String(d.nom || '').trim().slice(0, 14);
     if (!nom) return json(res, 400, { ko: 'un prenom' });
     if (P.joueurs.size >= 8 && !d.id) return json(res, 400, { ko: 'salon plein' });
-    const id = d.id && P.joueurs.has(d.id) ? d.id : crypto.randomUUID().slice(0, 8);
+    /* L'IDENTIFIANT EST CELUI DE L'APPAREIL, pas une place dans le salon. On n'exigeait
+     * de le connaitre que si le joueur y etait encore : apres une sortie (ou un
+     * redemarrage du service), le meme telephone recevait un identifiant neuf et
+     * perdait sa couleur. On accepte donc celui qu'il presente, des lors qu'il en a la
+     * forme. Ce n'est pas un secret — c'est le lien de la partie qui protege l'acces. */
+    const id = (typeof d.id === 'string' && /^[0-9a-f]{8}$/.test(d.id))
+      ? d.id : crypto.randomUUID().slice(0, 8);
     const avant = P.joueurs.get(id);
     const j = avant || {
       id, couleur: null, vies: VIES, vivant: true, touches: 0, recu: 0,
@@ -383,10 +402,10 @@ async function api(req, res, route, u) {
       memoriseVisage(avant);
       j.couleur = null;
     }
-    /* Et on retrouve celles de CE prenom, s'il est deja passe par la : c'est ce qui
-     * evite de rescanner apres un telephone verrouille, un onglet ferme ou un
-     * redemarrage du service. */
-    if (!j.couleur) retrouveVisage(j, nom);
+    /* On ne retrouve sa couleur que si c'est le MEME appareil, revenu tout de suite :
+     * telephone verrouille, onglet recharge, reseau coupe. Sinon on la redemande — un
+     * vetement change, et c'est lui qui designe la personne. */
+    if (!j.couleur) retrouveVisage(j, nom, id);
     j.nom = nom;
     j.equipe = d.equipe === 'bleu' ? 'bleu' : 'rouge';
     j.vu = maintenant();

@@ -84,6 +84,20 @@ async function arbitrage() {
      main, garder les prises du precedent reviendrait a tirer sur le nom d'avant. */
   ok('un joueur neuf n\'est pas pret', a.pret, false);
   ok('le meme prenom garde sa couleur', (await poste('entre', { id: a.id, nom: 'BancA', equipe: 'rouge' })).pret, true);
+
+  /* ON REDEMANDE LA PHOTO, MEME A UN PRENOM CONNU. Une couleur n'est pas un visage :
+     on se change, et le salon designerait quelqu'un par un t-shirt qu'il ne porte plus.
+     Seule exception, etroite : le MEME appareil revenu tout de suite — telephone
+     verrouille, onglet recharge, reseau coupe en pleine partie. */
+  const m1 = await poste('entre', { nom: 'Memo', equipe: 'rouge' });
+  await poste('visage', { id: m1.id, couleur: teinte });
+  await poste('sors', { id: m1.id });
+  ok('le meme appareil revenu tout de suite reprend sa couleur',
+    (await poste('entre', { id: m1.id, nom: 'Memo', equipe: 'bleu' })).pret, true);
+  await poste('sors', { id: m1.id });
+  ok('un AUTRE appareil, meme prenom, refait sa photo',
+    (await poste('entre', { nom: 'Memo', equipe: 'bleu' })).pret, false);
+  ok('un prenom jamais vu, aussi', (await poste('entre', { nom: 'Inconnu', equipe: 'bleu' })).pret, false);
   ok('un autre prenom la perd', (await poste('entre', { id: a.id, nom: 'BancZ', equipe: 'rouge' })).pret, false);
   await poste('visage', { id: a.id, couleur: teinte });
   await poste('lance', { id: a.id });

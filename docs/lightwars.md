@@ -391,11 +391,9 @@ qui ne doit pas bouger **vole le defilement a tous les autres**, et le symptome 
   modeles sont en cache et que le guidage ne tombe plus au meme moment.)
 - **LE MEME PRENOM REDEMANDAIT LA TETE.** Les prises vivaient dans l'objet joueur, et un
   joueur disparait : quarante-cinq secondes sans flux — telephone verrouille, onglet
-  ferme — et il etait oublie. La memoire est desormais tenue **par prenom** (`MEMOIRE`),
-  elle survit au depart, au changement d'appareil et **au redemarrage du service** (elle
-  est ecrite dans `lightwars.json`, ecriture groupee). Changer de prenom **range** les
-  prises sous l'ancien au lieu de les jeter : le telephone qui passe de main en main
-  retrouve chacun.
+  ferme — et il etait oublie. La memoire est tenue **par prenom** (`MEMOIRE`), ecrite
+  dans `lightwars.json`. (Sa portee a ete **reduite** le meme jour, voir plus bas : une
+  couleur ne se garde pas d'un jour a l'autre.)
 - **LE BANC ECRIVAIT DANS L'ETAT DE LA VRAIE PARTIE.** Des que la memoire est persistee,
   deux instances qui partagent `lightwars.json` se marchent dessus : lancer le banc
   pendant une partie en effacait les visages. D'ou `PD_LW_ETAT`, et un banc qui tire son
@@ -497,3 +495,24 @@ de reconnaissance.
   recoit « lien invalide » sur des routes qui marchent. `test/lightwars.js` fait
   desormais place nette (`fuser -k`) avant de demarrer, et `premierEtat` **dit pourquoi**
   il echoue au lieu de rendre `null` en silence.
+
+
+## On redemande la photo, meme a un prenom connu (24 decembre 2026)
+
+Tant que l'identite tenait a un VISAGE, retrouver un prenom suffisait : un visage ne
+change pas entre deux parties. Depuis qu'elle tient au **vetement**, garder une couleur
+est un piege — on se change, et le salon continuerait de designer quelqu'un par un
+t-shirt qu'il ne porte plus. **La photo est donc redemandee.**
+
+Une seule exception, volontairement etroite : **le meme appareil revenu dans les dix
+minutes** (`MEM_FRAIS`). C'est le telephone qu'on verrouille, l'onglet qu'on recharge, le
+reseau qui saute en pleine partie — ressortir faire une photo la serait absurde. La
+memoire retient donc, a cote de la couleur, **l'identifiant d'appareil et l'heure**, et
+ne rend la couleur que si les deux concordent.
+
+**Et l'identifiant est celui de l'APPAREIL, pas une place dans le salon.** Il n'etait
+accepte que si le joueur figurait encore dans la partie : apres une sortie — ou un
+redemarrage du service — le meme telephone recevait un identifiant neuf et perdait sa
+couleur, exception comprise. Le salon accepte desormais celui que le client presente des
+lors qu'il en a la forme. Ce n'est pas un secret : c'est le lien de la partie qui protege
+l'acces, et tout le monde le partage deja.
