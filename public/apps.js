@@ -28,6 +28,14 @@
     { id: 'code',   nom: 'Atelier', ico: 'code',   col: '#3fb950' },
     { id: 'notes',  nom: 'Carnet',  ico: 'notes',  col: '#d29922' },
     { id: 'agenda', nom: 'Agenda',  ico: 'agenda', col: '#bc8cff' },
+    /* SEJOURS — les hotels en promo autour de Paris. La maison plutot qu'un lit ou une
+       valise : c'est le seul des trois dessins qui tienne a 24 px sans devenir une
+       tache, et le toit se reconnait avant meme d'etre lu. */
+    { id: 'hotels', nom: 'Sejours', ico: 'maison', col: '#3ebd5b' },
+    /* LE CRAN LIBRE. Demande le 24 decembre 2026 : garder la place de l'app suivante
+       JUSTE AVANT Gaming, pour que l'arc ne se renumerote pas le jour ou elle arrive.
+       `bientot` la grise et refuse qu'on s'y rende — elle dit ce qui vient, rien de plus. */
+    { id: 'libre',  nom: 'A venir', ico: 'libre',  col: '#6b7685', bientot: true },
     /* GAMING reprend l'icone `jeu` — la manette — et c'est volontaire : c'est deja
        celle de l'interrupteur de la console, et les deux parlent de la meme chose.
        Deux dessins differents pour « jouer » feraient croire a deux familles. */
@@ -64,6 +72,7 @@
     if (p.indexOf('notes') >= 0) return 'notes';
     if (p.indexOf('code') >= 0) return 'code';
     if (p.indexOf('agenda') >= 0) return 'agenda';
+    if (p.indexOf('hotels') >= 0) return 'hotels';
     if (p.indexOf('jeux') >= 0) return 'jeux';
     return 'agents';
   })();
@@ -112,6 +121,8 @@
       if (id !== 'agenda' && visible('agenda') && window.showAgenda) window.showAgenda(false);
       // Meme regle pour GAMING : une fenetre comme les autres, un seul univers a l'ecran.
       if (id !== 'jeux' && visible('jeux') && window.showJeux) window.showJeux(false);
+      // Meme regle pour SEJOURS : une fenetre comme les autres.
+      if (id !== 'hotels' && visible('hotels') && window.showHotels) window.showHotels(false);
       if (id === 'home') {
         if (visible('code') && window.showCode) window.showCode(false);
         if (visible('notes') && window.fermeNotes) window.fermeNotes();
@@ -136,6 +147,11 @@
         if (window.ouvrirCal) window.ouvrirCal();
         return;
       }
+      if (id === 'hotels') {
+        // `ouvrirHotels` range les fenetres qui etaient a l'ecran, comme `ouvrirCal`.
+        if (window.ouvrirHotels) window.ouvrirHotels();
+        return;
+      }
       if (id === 'jeux') {
         // Le lanceur est une FENETRE : `ouvrirJeux` range celles qui etaient a l'ecran,
         // et redemande sa liste au serveur — une app ajoutee depuis un autre appareil
@@ -157,6 +173,7 @@
     if (visible('code')) return 'code';
     if (visible('notes')) return 'notes';
     if (visible('agenda')) return 'agenda';
+    if (visible('hotels')) return 'hotels';
     if (visible('jeux')) return 'jeux';
     return 'agents';
   }
@@ -345,6 +362,18 @@
       + '<path d="M6.5 12.1h3M8 10.6v3"/>'
       + '<circle cx="15.7" cy="11" r="1.05" fill="currentColor" stroke="none"/>'
       + '<circle cx="17.6" cy="13.2" r="1.05" fill="currentColor" stroke="none"/></svg>',
+    // LA MAISON — le toit d'abord : c'est lui qui se lit a 24 px, la porte ne sert
+    // qu'a dire que la facade n'est pas un carre vide.
+    maison: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" '
+      + 'stroke-linecap="round" stroke-linejoin="round">'
+      + '<path d="M4 10.6L12 4l8 6.6"/>'
+      + '<path d="M6 10.2V19a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1v-8.8"/>'
+      + '<path d="M10 20v-4.4h4V20"/></svg>',
+    // LE CRAN LIBRE : un pointille, et rien dedans. Un dessin plein ferait croire a
+    // une app qu'on n'arrive pas a ouvrir.
+    libre: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" '
+      + 'stroke-linecap="round" stroke-dasharray="3 3">'
+      + '<rect x="4.5" y="4.5" width="15" height="15" rx="4"/></svg>',
     // le CALENDRIER : le seul des trois essais a survivre a la reduction
     agenda: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" '
       + 'stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="5.5" width="17" height="15" rx="2.5"/>'

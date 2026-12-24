@@ -1981,6 +1981,9 @@
      ont suivi la page : il ne reste ici que la couche. */
   #agenda{z-index:20}
   #agenda[hidden]{display:none}
+  /* L'univers SEJOURS — les hotels en promo autour de Paris */
+  #hotels{z-index:20}
+  #hotels[hidden]{display:none}
 </style>
 </head>
 <body>
@@ -2228,6 +2231,11 @@
     <header class="titre" data-app="agenda"><em>AGENDA</em></header>
     <iframe id="agendaFrame" title="agenda semaine"></iframe>
     <i class="grip" data-app="agenda" title="redimensionner"></i>
+  </section>
+  <section id="hotels" class="fenetre" hidden>
+    <header class="titre" data-app="hotels"><em>SEJOURS</em></header>
+    <iframe id="hotelsFrame" title="hotels en promo autour de Paris"></iframe>
+    <i class="grip" data-app="hotels" title="redimensionner"></i>
   </section>
   <!-- GAMING — le lanceur, et le SEUL VRAI PLEIN ECRAN de l'app (26 novembre 2026).
        Il a d'abord ete une fenetre 98 % comme les autres : Antoine le retire le jour
@@ -9323,7 +9331,7 @@ function majUniv() {
   const v = $('#v2'), n = $('#notes');
   if (!v || !v.classList) return;
   const couvert = (!!n && n.hidden === false) || !!CODE_ON || !!MISTRAL_ON
-    || !!AGENDA_ON || !!JEUX_ON || !!HOME_ON;
+    || !!AGENDA_ON || !!HOTELS_ON || !!JEUX_ON || !!HOME_ON;
   v.classList.toggle('univ', couvert);
   // ON REVIENT SUR LES AGENTS : sa fenetre reprend sa place, comme les autres quand on
   // arrive dessus. `#v2` n'a pas de porte a lui — on y revient en FERMANT les autres —
@@ -9357,6 +9365,7 @@ function showNotes(on) {
   if (on && CODE_ON) showCode(false);
   if (on && MISTRAL_ON) showMistral(false);
   if (on && AGENDA_ON) showAgenda(false);
+  if (on && HOTELS_ON) showHotels(false);
   if (on && JEUX_ON) showJeux(false);
   // Le fond d'ecran reste visible derriere la fenetre 98% (bords de 1%)
   if (on) montreFond();
@@ -9450,6 +9459,7 @@ function showHome(on) {
   if (on && CODE_ON) showCode(false);
   if (on && MISTRAL_ON) showMistral(false);
   if (on && AGENDA_ON) showAgenda(false);
+  if (on && HOTELS_ON) showHotels(false);
   if (on && JEUX_ON) showJeux(false);
   if (on) fermeNotes();
   // L'arcade reste ouverte : c'est le geste de l'arc (arcOuvre/arcFerme dans
@@ -9915,6 +9925,7 @@ function showCode(on) {
     }
   }
   if (on && AGENDA_ON) showAgenda(false);
+  if (on && HOTELS_ON) showHotels(false);
   if (on && JEUX_ON) showJeux(false);   // un seul univers a l'ecran
   // ON AGIT SUR LA COUCHE DES APPS : elle passe donc devant la console si elle etait
   // ouverte. Pose dans les portes des univers plutot qu'a chaque geste — touche,
@@ -9961,6 +9972,7 @@ function showMistral(on) {
   box.hidden = !on;
   MISTRAL_ON = !!on;
   if (on && AGENDA_ON) showAgenda(false);
+  if (on && HOTELS_ON) showHotels(false);
   if (on && JEUX_ON) showJeux(false);   // un seul univers a l'ecran
   if (on) montreFond();   // le fond reste visible sur les bords de la fenetre 98%
   if (on) fenetreMontre('mistral');   // sa place, et son cadre remis en page
@@ -10159,6 +10171,7 @@ const FENETRES = {
   code:    { x: null, y: null, w: null, h: null },
   mistral: { x: null, y: null, w: null, h: null },
   agenda:  { x: null, y: null, w: null, h: null },
+  hotels:  { x: null, y: null, w: null, h: null },
   v2:      { x: null, y: null, w: null, h: null },
 };
 /* Vrai des que les places rangees ont ete relues (`rendFenetre`). Avant, les quatre
@@ -10399,7 +10412,7 @@ function cadreReveille(app) {
 /** Rotation de l'iPad, clavier qui s'ouvre : les bornes changent, on repose tout. */
 function fenetreRepose() {
   fenHautPose();   // l'encoche n'a pas la meme hauteur dans les deux sens
-  for (const app of ['notes', 'code', 'mistral', 'agenda', 'v2']) fenetrePose(app);
+  for (const app of ['notes', 'code', 'mistral', 'agenda', 'hotels', 'v2']) fenetrePose(app);
 }
 /**
  * Rend une app fenetre flottante : drag sur `.titre`, resize sur `.grip`. Appelee au
@@ -10530,7 +10543,7 @@ function majLisere() {
     else if (visible('agenda')) actif = 'agenda';
     else if (!HOME_ON) actif = 'v2';
   }
-  for (const id of ['v2', 'notes', 'code', 'mistral', 'agenda']) {
+  for (const id of ['v2', 'notes', 'code', 'mistral', 'agenda', 'hotels']) {
     const e = $('#' + id);
     if (e && e.classList) e.classList.toggle('sel', id === actif);
   }
@@ -11363,6 +11376,55 @@ window.ouvrirCal = ouvrirCal;
 window.fermerCal = fermerCal;
 window.showAgenda = showAgenda;
 
+/* =============================================================== SEJOURS
+   Les hotels en promo autour de Paris — fiches a gauche, carte dessinee a droite.
+   Meme forme que l'agenda, et pour la meme raison : tout ce qu'il y a a montrer vit
+   dans `/hotels.html`, il ne reste ici que la porte. La page porte ses donnees avec
+   elle (aucun `fetch`), donc rien a recharger a la reouverture. */
+let HOTELS_ON = false;       // les sejours sont-ils a l'ecran ?
+let HOTELS_CHARGE = false;   // sa page est-elle deja chargee ?
+
+function showHotels(on) {
+  const box = $('#hotels');
+  if (!box) return;
+  if (on && !HOTELS_CHARGE) {
+    const f = $('#hotelsFrame');
+    if (f) f.src = '/hotels.html?v=' + PD_V;
+    HOTELS_CHARGE = true;
+  }
+  HOTELS_ON = !!on;
+  box.hidden = !on;
+  // INERTE quand elle est fermee : un cadre affiche reprend le curseur APRES coup,
+  // `hidden` ne suffit pas.
+  const cadre = $('#hotelsFrame');
+  if (cadre) {
+    try { cadre.inert = !on; } catch {}
+    if (cadre.setAttribute && cadre.removeAttribute) {
+      if (on) cadre.removeAttribute('inert'); else cadre.setAttribute('inert', '');
+    }
+  }
+  // UN SEUL UNIVERS A L'ECRAN.
+  if (on) {
+    fermeNotes();
+    if (CODE_ON) showCode(false);
+    if (MISTRAL_ON) showMistral(false);
+    if (AGENDA_ON) showAgenda(false);
+    if (HOME_ON) showHome(false);
+    montreFond();
+    fenetreMontre('hotels');
+  }
+  appDevant();
+  majUniv();
+  renderWs();
+}
+
+function ouvrirHotels() { showHotels(true); }
+function fermerHotels() { showHotels(false); }
+
+window.ouvrirHotels = ouvrirHotels;
+window.fermerHotels = fermerHotels;
+window.showHotels = showHotels;
+
 /* ====================================================================== GAMING
  *
  * LE LANCEUR — UNE FENETRE COMME LES AUTRES (26 novembre 2026).
@@ -11446,6 +11508,7 @@ function showJeux(on) {
     if (CODE_ON) showCode(false);
     if (MISTRAL_ON) showMistral(false);
     if (AGENDA_ON) showAgenda(false);
+    if (HOTELS_ON) showHotels(false);
     if (HOME_ON) showHome(false);
     cadreReveille('jeux');       // son cadre remis en page ; il n'a pas de place a poser
   }
@@ -11508,6 +11571,7 @@ function fermerJeux() {
     else if (d === 'code') showCode(true);
     else if (d === 'mistral') showMistral(true);
     else if (d === 'agenda') ouvrirCal();
+    else if (d === 'hotels') ouvrirHotels();
     else if (d === 'home') showHome(true);
   } catch (e) {}
 }
@@ -11515,6 +11579,7 @@ function fermerJeux() {
 /** L'univers a l'ecran, vu d'ici. `apps.js` a le sien (`MOI_MERE`), mais il vit dans
  *  un autre document — et celui-la doit rendre la meme chose sans lui. */
 function universVu() {
+  if (HOTELS_ON) return 'hotels';
   if (NOTES_ON()) return 'notes';
   if (CODE_ON) return 'code';
   if (MISTRAL_ON) return 'mistral';
@@ -12094,7 +12159,7 @@ window.addEventListener('load', async () => {
   // est en place, et vider la memoire a chaque chargement revenait a ne jamais
   // memoriser une fenetre deplacee — ce que la spec demande explicitement.
   fenHautPose();   // la bande noire avant les fenetres : elle borne leur plafond
-  rendFenetre('notes'); rendFenetre('code'); rendFenetre('mistral');
+  rendFenetre('notes'); rendFenetre('code'); rendFenetre('mistral'); rendFenetre('hotels');
   rendFenetre('agenda'); rendFenetre('v2');
   brancheOthersScroll();   // le defilement de la liste des agents, garde d'une page a l'autre
   majLisere();     // au chargement aussi : sans ca aucune fenetre n'est marquee

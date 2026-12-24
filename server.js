@@ -8866,6 +8866,13 @@ async function handle(req, res, url) {
     return envoieStatique(req, res, path.join(SKILL_DIR, 'public', 'agenda.html'),
       'text/html; charset=utf-8');
   }
+  // L'univers SEJOURS — les hotels en promo autour de Paris. Meme regime que les
+  // autres univers charges en iframe : servi avant le controle du token. Il ne
+  // demande rien a personne — ses fiches, ses photos et sa carte sont dans la page.
+  if (req.method === 'GET' && p === '/hotels.html') {
+    return envoieStatique(req, res, path.join(SKILL_DIR, 'public', 'hotels.html'),
+      'text/html; charset=utf-8');
+  }
   // LES LOGOS DES JEUX D'ICI — des PNG blancs sur fond transparent, dessines pour
   // cet ecran (voir `public/logos/`). Servis avant le controle du token comme les
   // autres images : ce sont des `<img>` dans un cadre, qui n'a pas de jeton sous la
