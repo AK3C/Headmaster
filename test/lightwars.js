@@ -5,13 +5,14 @@
  * port a lui, ouvre la page d'essai dans Chrome par `bin/clic.js`, et mesure les trois
  * chiffres dont depend le jeu entier :
  *
- *   1. les deux modeles se chargent et rendent un descripteur de 1024 nombres ;
- *   2. la MEME tete, vue a deux tailles, se ressemble (il faut la reconnaitre de loin) ;
- *   3. DEUX tetes differentes ne se ressemblent pas (il ne faut pas tirer sur le mauvais).
+ *   1. le modele de corps se charge et trouve les personnes ;
+ *   2. le MEME torse, vu a deux tailles, garde sa couleur ;
+ *   3. le torse du voisin ne lui ressemble pas.
  *
  * Le 3 est le chiffre qui decide : s'il remonte vers le 2, nommer la cible par son
- * visage ne tient plus, et c'est l'approche qu'il faut changer — pas un reglage.
- * Compter une quarantaine de secondes (9 Mo de modeles a charger).
+ * vetement ne tient plus, et c'est l'approche qu'il faut changer — pas un reglage.
+ * (Le visage a ete essaye puis abandonne : 0,46 contre 0,35, et il est de toute facon
+ * cache par le telephone qu'on tient pour viser. Voir docs/lightwars.md.)
  */
 const { spawn, spawnSync } = require('child_process');
 const path = require('path');
@@ -33,6 +34,14 @@ const ok = (titre, dit, va) => {
  * les tetes d'une partie en cours. */
 const ETAT_ESSAI = path.join(os.tmpdir(), 'lw-banc.json');
 try { fs.unlinkSync(ETAT_ESSAI); } catch { /* premier passage */ }
+
+/* UN BANC INTERROMPU LAISSE SON SALON EN VIE, et c'est une panne qui ment : le nouveau
+ * salon ne peut pas prendre le port, meurt — mais il a DEJA ecrit son secret dans le
+ * fichier d'etat. Le banc parle alors a l'ancien salon avec le secret du nouveau, et
+ * recoit « lien invalide » sur des routes qui marchent tres bien. On fait donc place
+ * nette avant de demarrer. */
+try { require('child_process').execSync(`fuser -k ${PORT}/tcp`, { stdio: 'ignore' }); } catch { /* rien n'ecoutait */ }
+const t0 = Date.now(); while (Date.now() - t0 < 400) { /* le port met un instant a se liberer */ }
 const salon = spawn('node', [path.join(RACINE, 'bin', 'lightwars.js'), '--port', String(PORT), '--http'],
   { stdio: 'ignore', env: Object.assign({}, process.env, { PD_LW_ETAT: ETAT_ESSAI }) });
 
@@ -59,23 +68,24 @@ const poste = (route, d) => new Promise((ok) => {
 /* ---- L'ARBITRAGE, en HTTP pur : c'est le serveur qui retire les vies, pas le telephone,
    et c'est la seule raison pour laquelle un client malhonnete ne peut rien faire. ---- */
 async function arbitrage() {
-  const faux = Array.from({ length: 1024 }, () => 0.1);
+  /* UNE SIGNATURE DE COULEUR, pas un descripteur de visage : depuis le 24 decembre le
+     vetement est le SEUL identifiant — un visage est cache par le telephone qu'on tient
+     devant soi pour viser. */
+  const teinte = Array.from({ length: 27 }, (_, i) => (i === 3 ? 1 : 0));
   const a = await poste('entre', { nom: 'BancA', equipe: 'rouge' });
   const b = await poste('entre', { nom: 'BancB', equipe: 'bleu' });
   const c = await poste('entre', { nom: 'BancC', equipe: 'rouge' });
   ok('un joueur entre et recoit un identifiant', typeof a.id, 'string');
   ok('le mauvais lien est refuse', (await poste('tir', { secret: 'faux', id: a.id, cible: b.id })).ko, 'lien invalide');
-  ok('un descripteur de la mauvaise taille est refuse',
-    (await poste('visage', { id: a.id, descripteurs: [[1, 2, 3]] })).ko, 'descripteur invalide');
-  ok('trois prises sont gardees',
-    (await poste('visage', { id: a.id, descripteurs: [faux, faux, faux, faux, faux] })).prises, 4);
+  ok('un haut sans couleur est refuse', (await poste('visage', { id: a.id })).ko, 'couleur invalide');
+  ok('une couleur est gardee', (await poste('visage', { id: a.id, couleur: teinte })).ok, true);
   ok('on ne tire pas avant le depart', (await poste('tir', { id: a.id, cible: b.id })).ko, 'la partie n\'a pas commence');
   /* LE SCAN SE REDEMANDE DES QU'ON CHANGE DE PRENOM : le telephone se passe de main en
      main, garder les prises du precedent reviendrait a tirer sur le nom d'avant. */
   ok('un joueur neuf n\'est pas pret', a.pret, false);
-  ok('le meme prenom garde sa tete', (await poste('entre', { id: a.id, nom: 'BancA', equipe: 'rouge' })).pret, true);
+  ok('le meme prenom garde sa couleur', (await poste('entre', { id: a.id, nom: 'BancA', equipe: 'rouge' })).pret, true);
   ok('un autre prenom la perd', (await poste('entre', { id: a.id, nom: 'BancZ', equipe: 'rouge' })).pret, false);
-  await poste('visage', { id: a.id, descripteurs: [faux, faux, faux] });
+  await poste('visage', { id: a.id, couleur: teinte });
   await poste('lance', { id: a.id });
   const t1 = await poste('tir', { id: a.id, cible: b.id });
   ok('une touche enleve une vie', t1.touche, true);
@@ -96,29 +106,6 @@ async function arbitrage() {
   ok('on ne change pas d\'arme debout', (await poste('arme', { id: a.id, arme: 'sniper' })).ignore, 'seulement a terre');
   /* b est a terre (elimine plus haut) : lui peut */
   ok('a terre, on choisit', (await poste('arme', { id: b.id, arme: 'sniper' })).arme, 'sniper');
-
-  /* APPRENDRE EN JOUANT : on ne garde une tete que si le VETEMENT etait sur de lui.
-     Sans ce garde-fou, on apprendrait a quelqu'un le visage de son voisin. */
-  const vu = Array.from({ length: 1024 }, () => 0.2);
-  ok('une prise douteuse n\'est pas apprise',
-    (await poste('apprend', { id: b.id, de: a.id, descripteur: vu, sur: 0.6, marge: 0.1 })).ignore, 'pas assez sur');
-  ok('une prise sure est gardee',
-    (await poste('apprend', { id: b.id, de: a.id, descripteur: vu, sur: 0.9, marge: 0.4 })).apprises, 1);
-  ok('une prise de la mauvaise taille est refusee',
-    (await poste('apprend', { id: b.id, de: a.id, descripteur: [1, 2], sur: 0.9, marge: 0.4 })).ko, 'prise invalide');
-  const gens = await poste('visages', { id: a.id });
-  const cible = gens.gens.find((g) => g.id === a.id);
-  ok('le salon rend les prises du scan ET celles apprises', cible ? cible.descripteurs.length : 0, 4);
-
-  /* LE MEME PRENOM NE RESCANNE PAS, meme revenu d'ailleurs. Un telephone verrouille
-     quarante-cinq secondes sortait son joueur du salon, et le meme prenom repassait
-     devant la camera. La memoire est tenue par PRENOM et survit au depart. */
-  const m1 = await poste('entre', { nom: 'Memo', equipe: 'rouge' });
-  await poste('visage', { id: m1.id, descripteurs: [faux, faux, faux], couleur: [0.5] });
-  await poste('sors', { id: m1.id });
-  ok('le meme prenom revient deja pret', (await poste('entre', { nom: 'Memo', equipe: 'bleu' })).pret, true);
-  ok('la casse ne compte pas', (await poste('entre', { nom: 'MEMO', equipe: 'bleu' })).pret, true);
-  ok('un prenom jamais vu, lui, scanne', (await poste('entre', { nom: 'Inconnu', equipe: 'bleu' })).pret, false);
 
   /* On peut aussi recharger AVANT d'etre a sec : le tir suivant est alors refuse. Il
      faut avoir tire au moins une fois — un chargeur plein n'a rien a recharger. */
@@ -164,33 +151,6 @@ async function arbitrage() {
 
 }
 
-const EXPR = `(async()=>{
-  const H = new Human.Human(human_cfg); await H.load();
-  const charge = Object.keys(H.models.models || {}).sort().join(',');
-  const lis = async (src) => { const i = new Image(); i.src = src; await i.decode(); return i; };
-  const deux = await lis('banc/deux-visages.jpg');
-  const Rd = await H.detect(deux);
-  /* la meme tete, dessinee grande puis petite : c'est la distance dans une piece */
-  const a = await lis('banc/personne-a.jpg'), b = await lis('banc/personne-b.jpg');
-  const sur = async (img, large) => {
-    const c = document.createElement('canvas'); c.width = 960; c.height = 720;
-    const x = c.getContext('2d'); x.fillStyle = '#444'; x.fillRect(0, 0, 960, 720);
-    x.drawImage(img, 380, 240, large, large * img.naturalHeight / img.naturalWidth);
-    const R = await H.detect(c);
-    return R.face[0] || null;
-  };
-  const gA = await sur(a, 320), pA = await sur(a, 110), gB = await sur(b, 320);
-  return JSON.stringify({
-    charge,
-    tetes: Rd.face.length,
-    taille: Rd.face[0] && Rd.face[0].embedding ? Rd.face[0].embedding.length : 0,
-    petiteVue: !!(pA && pA.embedding),
-    pxPetite: pA ? Math.round(pA.box[2]) : 0,
-    meme: gA && pA ? +H.match.similarity(gA.embedding, pA.embedding, { order: 2 }).toFixed(3) : -1,
-    autre: gA && gB ? +H.match.similarity(gA.embedding, gB.embedding, { order: 2 }).toFixed(3) : -1,
-  });
-})()`;
-
 /* LA GEOMETRIE DU RETICULE se verifie dans la PAGE DU JEU, pas dans un faux DOM : ce
  * sont des fonctions pures, mais elles vivent dans `jeu.js` et c'est celui qui tourne
  * qu'on veut mesurer. Faux objets `video` et `canvas`, aucune camera necessaire. */
@@ -220,10 +180,10 @@ const VISEE = `(() => {
  * pendant qu'on pose sa tete envoyait tout le monde en jeu — y compris ceux qui n'avaient
  * pas fini, donc intirables et incapables de viser. L'etape locale commande. */
 const ETAPES_T = `function etapes() {
-  ecran('ecrVisage');
+  ecran('ecrHaut');
   surEtat({ phase: 'partie', vies: 3, chargeur: 12, reste: 1000, score: { rouge: 0, bleu: 0 },
             journal: [], joueurs: [] });
-  const reste = document.querySelector('#ecrVisage').classList.contains('on');
+  const reste = document.querySelector('#ecrHaut').classList.contains('on');
   ecran('ecrSalon');
   return { resteAuScan: reste, etapeApres: ETAPE };
 }`;
@@ -237,18 +197,31 @@ let ARMES_SALON = null;
    armes du SALON, celle qui fait foi. */
 function premierEtat(idJoueur) {
   return new Promise((ok) => {
+    let fini = false;
+    const fin = (v, pourquoi) => {
+      if (fini) return;
+      fini = true;
+      if (!v) console.log(`         (premierEtat : ${pourquoi})`);
+      ok(v);
+    };
     const r = require('http').get(
-      { host: '127.0.0.1', port: PORT, path: `/lw/api/flux?s=${encodeURIComponent(SECRET)}&j=${idJoueur}` },
+      { host: '127.0.0.1', port: PORT, path: `/lw/api/flux?s=${encodeURIComponent(SECRET)}&j=${idJoueur || ''}` },
       (rep) => {
+        if (rep.statusCode !== 200) { rep.resume(); fin(null, `code ${rep.statusCode} (secret ${SECRET}, j=${idJoueur || 'vide'})`); return; }
         let t = '';
         rep.on('data', (b) => {
           t += b;
-          const m = t.match(/data: (\{[\s\S]*?\})\n\n/);
-          if (m) { rep.destroy(); try { ok(JSON.parse(m[1])); } catch { ok(null); } }
+          /* On attend la ligne ENTIERE : un `data:` coupe en deux paquets ne se parse
+             pas, et l'etat est devenu assez gros pour arriver en morceaux. */
+          const m = t.match(/data: (\{[\s\S]*\})\r?\n\r?\n/);
+          if (!m) return;
+          rep.destroy();
+          try { fin(JSON.parse(m[1])); } catch (e) { fin(null, 'JSON : ' + e.message); }
         });
+        rep.on('end', () => fin(null, 'flux ferme sans etat'));
       });
-    r.on('error', () => ok(null));
-    setTimeout(() => { r.destroy(); ok(null); }, 4000);
+    r.on('error', (e) => fin(null, e.message));
+    setTimeout(() => { r.destroy(); fin(null, 'pas de reponse en 6 s'); }, 6000);
   });
 }
 
@@ -301,21 +274,11 @@ const COULEUR_T = `function essaiCouleurs() {
       { part: 'rightShoulder', position: [20, 100], score: 0.8 },
       { part: 'leftHip', position: [70, 200], score: 0.8 },
       { part: 'rightHip', position: [30, 200], score: 0.8 }] }).map(Math.round)),
-    /* LE REPLI : torse deduit de la tete. Il ne vaut que borne — on verifie qu'une tete
-       posee en haut donne une zone DANS l'image, et qu'une tete qui remplit le cadre
-       (le selfie serre de decembre) n'en donne pas d'utilisable. */
-    replHaut: (() => {
-      const c2 = { width: 480, height: 640 };
-      const z = torseSousLaTete([170, 40, 140, 170], c2);
-      return z[0] >= 0 && z[1] + z[3] <= c2.height && z[3] > 40;
-    })(),
-    replSerre: (() => {
-      const c2 = { width: 480, height: 640 };
-      const z = torseSousLaTete([0, 60, 480, 560], c2);
-      return z[3] < 10;        /* plus de place sous le menton : rien a lire */
-    })(),
-    tetePosee: dansLaBoite([40, 10, 20, 20], [0, 0, 100, 400]),
-    teteDehors: dansLaBoite([400, 10, 20, 20], [0, 0, 100, 400]),
+    /* PLUS AUCUN VISAGE DANS LA CHAINE : ni modele charge, ni fonction pour en deduire
+       un torse. Le banc le verifie, parce que c'est la tentation evidente au prochain
+       bug de reconnaissance — et qu'un visage est cache par le telephone qu'on tient. */
+    sansVisage: typeof torseSousLaTete === 'undefined' && typeof nomme === 'undefined'
+      && cfg.face.enabled === false,
   };
 }`;
 
@@ -542,12 +505,7 @@ setTimeout(async () => {
   ok('le torse se prend entre les epaules et les hanches', g.torse, '[31,110,38,80]');
   /* La reference se prend desormais AVEC LA MEME FONCTION que le jeu : il ne reste
      aucune seconde facon de viser un torse, donc aucun ecart possible entre les deux. */
-  /* Le haut se lit par les epaules quand movenet voit un corps ; sinon sous le menton —
-     mais BORNE, et seulement s'il reste de la place sous la tete. */
-  ok('tete en haut : le torse deduit tient dans l\'image', g.replHaut, true);
-  ok('tete qui remplit le cadre : rien a lire dessous', g.replSerre, true);
-  ok('une tete posee dans un corps lui appartient', g.tetePosee, true);
-  ok('une tete a cote, non', g.teteDehors, false);
+  ok('plus rien ne depend d\'un visage', g.sansVisage, true);
   ok('les deux promeneurs sont vus', cps.corps, 2);
   /* MESURE : meme torse a deux tailles 0,96 ; le torse du voisin 0,26. La couleur separe
      mieux que le visage (0,83 contre 0,36) — tant que deux joueurs ne s'habillent pas
@@ -610,26 +568,8 @@ setTimeout(async () => {
   ok('le bouton propose le camp d\'en face', g.meCamp, 'PASSER CHEZ LES BLEUS');
   ok('deux joueurs prets suffisent a lancer', g.meLancer, false);
 
-  const vision = dansLaPage(`http://127.0.0.1:${PORT}/lw/essai.html`, EXPR, 1200);
   salon.kill();
-  if (!vision) process.exit(1);
-  const [d] = vision;
 
-  ok('les deux modeles se chargent', d.charge, 'blazeface,faceres');
-  ok('deux tetes sur la photo a deux tetes', d.tetes, (v) => v >= 2);
-  ok('le descripteur fait 1024 nombres', d.taille, 1024);
-  ok('une tete de loin est vue', d.petiteVue, true);
-  ok('une tete de loin fait au moins 60 px', d.pxPetite, (v) => v >= 60);
-  // La meme tete doit se reconnaitre d'une taille a l'autre, et le seuil du jeu est 0.45.
-  ok('la meme tete se ressemble (> 0.6)', d.meme, (v) => v > 0.6);
-  // Et surtout : deux tetes differentes doivent rester LOIN du seuil.
-  /* MESURE DU 21 DECEMBRE 2026 : meme tete 0.83, deux tetes differentes 0.36. La marge
-     existe mais elle est PLUS ETROITE qu'elle n'en a l'air sur deux inconnus — une
-     famille partage des traits. D'ou le seuil du jeu a 0.55 ET une marge exigee avec le
-     deuxieme meilleur, et surtout : on ne compare qu'aux ADVERSAIRES VIVANTS (deux ou
-     trois personnes), jamais aux cinq. */
-  ok('deux tetes differentes ne se ressemblent pas (< 0.45)', d.autre, (v) => v >= 0 && v < 0.45);
-
-  console.log(`${n - rates}/${n} controles — meme tete ${d.meme}, autre tete ${d.autre}, de loin ${d.pxPetite} px`);
+  console.log(`${n - rates}/${n} controles — meme torse ${cps.memeTorse}, celui du voisin ${cps.autreTorse}`);
   process.exit(rates ? 1 : 0);
 }, 900);

@@ -212,7 +212,7 @@
   /* Pas de `flex:1` : l'apercu prend le FORMAT de la camera (pose en JS) et la place
      qu'il faut pour, dans la limite de l'ecran. Etire par la place disponible, il
      rognait l'image de plus de moitie. */
-  #apercu, #apercuH { position:relative; width:100%; aspect-ratio:3/4; max-height:56vh; flex:0 1 auto;
+  #apercuH { position:relative; width:100%; aspect-ratio:3/4; max-height:56vh; flex:0 1 auto;
             border-radius:16px; overflow:hidden; background:#000; margin:0 auto 12px; }
   #apercuH video { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; transform:scaleX(-1); }
   /* un cadre LARGE et bas : ce qu'on veut voir, c'est un buste, pas une tete */
@@ -239,12 +239,6 @@
              font:800 86px/1 inherit; color:#fff; text-shadow:0 4px 24px #000; pointer-events:none;
              opacity:0; }
   #compteH.on { opacity:1; animation:bat 1s ease-in-out infinite; }
-  #apercu video { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; transform:scaleX(-1); }
-  #cadreTete { position:absolute; left:50%; top:50%; width:58%; aspect-ratio:3/4; transform:translate(-50%,-50%);
-               border:2px dashed #ffffff55; border-radius:50%; }
-  #cadreTete.ok { border-color:var(--ok); border-style:solid; }
-  #consigne { position:absolute; left:0; right:0; bottom:12px; text-align:center; font:700 17px/1 inherit;
-              text-shadow:0 1px 8px #000; }
   .prises { display:flex; gap:8px; justify-content:center; margin-bottom:10px; }
   .prises i { width:34px; height:5px; border-radius:3px; background:#ffffff26; }
   .prises i.plein { background:var(--ok); }
@@ -303,16 +297,7 @@
   <button id="bRetour" class="fin">retour</button>
 </section>
 
-<section id="ecrVisage" class="ecran">
-  <h1>Ta tête</h1>
-  <div class="sous">Trois prises : de face, puis tourne un peu à gauche, puis à droite.</div>
-  <div id="apercu"><video id="vSelfie" playsinline muted autoplay></video><div id="cadreTete"></div>
-    <div id="consigne">mets ton visage dans l'ovale</div></div>
-  <div class="prises"><i id="p0"></i><i id="p1"></i><i id="p2"></i></div>
-  <div class="err" id="errVisage"></div>
-  <button id="bPrise" class="p">PRENDRE</button>
-  <button id="bRefaire">recommencer</button>
-</section>
+
 
 <!-- LE HAUT, PRIS DE LOIN, ET C'EST LUI QUI NOMME. La couleur du vetement separe trois
      fois mieux qu'un visage (0,96 contre 0,26) et marche de dos — mais encore faut-il la

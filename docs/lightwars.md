@@ -461,3 +461,39 @@ Corrections :
   general : sans lui, n'importe quel futur cadrage hasardeux rendrait une signature
   silencieusement fausse, au lieu de dire non.
 - `torseSousLaTete` **a disparu** — et le banc verifie qu'il ne revient pas.
+
+## Le visage disparait completement (24 decembre 2026)
+
+Antoine : « si le visage est caché par le téléphone on ne peut pas toucher ». C'est le
+cas NORMAL, pas l'exception — **chacun tient son telephone devant soi pour viser**, donc
+le visage d'un adversaire est masque par son propre appareil la plupart du temps. Un
+identifiant invisible n'est pas un identifiant, et aucun reglage ne rattrape ca.
+
+Tout ce qui touchait au visage a ete retire :
+
+- **plus de modeles** : `blazeface` et `faceres` ne sont plus charges ni meme livres
+  (7,5 Mo de moins). Le jeu ne telecharge que `movenet-multipose` — **9 Mo au lieu de
+  18** — et ne fait plus qu'**une** detection par tir au lieu de deux ;
+- **plus d'ecran « Ta tete »** ni de trois prises : apres le prenom, on passe directement
+  a **« Ton haut »**, une seule photo ;
+- **plus de route `api/apprend`** (elle affinait les visages en jouant) ni de
+  descripteurs cote salon : l'identite d'un joueur, c'est **sa couleur**, et rien
+  d'autre. `pret` veut dire « a une couleur » ;
+- `essai.html`, le banc de visee du premier jour, est supprime avec eux. `/lw/` rend
+  desormais une phrase au lieu de l'ouvrir.
+
+Le banc verifie qu'**aucun visage ne revient** (`sansVisage` : ni `torseSousLaTete`, ni
+`nomme`, et `cfg.face.enabled === false`) — c'est la tentation evidente au prochain bug
+de reconnaissance.
+
+**Deux bugs trouves en faisant le menage :**
+
+- **une requete invalide effacait la donnee valide** : la route `visage` assignait
+  `joueur.couleur` AVANT de verifier, puis refusait. Un appel malforme remettait donc le
+  joueur a « pas pret » sans que rien ne le dise. On valide avant d'ecrire.
+- **un banc interrompu laisse son salon en vie**, et la panne qui suit ment : le nouveau
+  salon ne peut pas prendre le port et meurt — mais il a **deja ecrit son secret** dans
+  le fichier d'etat. Le banc parle alors a l'ancien salon avec le secret du nouveau et
+  recoit « lien invalide » sur des routes qui marchent. `test/lightwars.js` fait
+  desormais place nette (`fuser -k`) avant de demarrer, et `premierEtat` **dit pourquoi**
+  il echoue au lieu de rendre `null` en silence.

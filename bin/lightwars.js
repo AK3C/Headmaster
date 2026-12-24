@@ -124,26 +124,22 @@ const P = {
  * prenom, elle survit au depart du joueur ET au redemarrage du service — qui arrive a
  * chaque modification du code.
  */
-const MEMOIRE = new Map();          /* prenom en minuscules -> { descripteurs, apprises, couleur } */
+const MEMOIRE = new Map();          /* prenom en minuscules -> { couleur } */
 const MEM_MAX = 12;                 /* une famille, pas un annuaire */
 const cle = (nom) => String(nom || '').trim().toLowerCase();
 
 function memoriseVisage(j) {
-  if (!j || !j.nom || !j.descripteurs || !j.descripteurs.length) return;
+  if (!j || !j.nom || !j.couleur) return;
   MEMOIRE.delete(cle(j.nom));       /* re-poser la cle la remet en fin : les plus vieux sortent */
-  MEMOIRE.set(cle(j.nom), {
-    descripteurs: j.descripteurs, apprises: j.apprises || [], couleur: j.couleur || null,
-  });
+  MEMOIRE.set(cle(j.nom), { couleur: j.couleur });
   while (MEMOIRE.size > MEM_MAX) MEMOIRE.delete(MEMOIRE.keys().next().value);
   rangeMemoire();
 }
 
 function retrouveVisage(j, nom) {
   const m = MEMOIRE.get(cle(nom));
-  if (!m) return false;
-  j.descripteurs = m.descripteurs;
-  j.apprises = m.apprises || [];
-  j.couleur = m.couleur || null;
+  if (!m || !m.couleur) return false;
+  j.couleur = m.couleur;
   return true;
 }
 
@@ -173,13 +169,13 @@ try {
 const maintenant = () => Date.now();
 const equipeDe = (j) => (j && j.equipe) || 'rouge';
 
-/* Ce que CHAQUE telephone recoit. Les descripteurs de visage n'en font pas partie par
- * defaut : ils pesent 8 ko par tete, et seul le tireur en a besoin — il les recoit a
- * l'entree en partie (`visages`), une fois. */
+/* Ce que CHAQUE telephone recoit. Les signatures de couleur n'en font pas partie : seul
+ * celui qui tire en a besoin, il les demande une fois en entrant en partie
+ * (`api/visages`). */
 function vue() {
   const joueurs = [...P.joueurs.values()].map((j) => ({
     id: j.id, nom: j.nom, equipe: j.equipe, vies: j.vies, vivant: j.vivant,
-    touches: j.touches, recu: j.recu, pret: !!j.descripteurs.length,
+    touches: j.touches, recu: j.recu, pret: !!j.couleur,
     munitions: j.munitions, renaitA: j.renaitA || 0, rechargeA: j.rechargeA || 0, vu: j.vu,
     arme: j.arme || ARME_PAR_DEFAUT, absent: !!j.partiA,
   }));
@@ -376,7 +372,7 @@ async function api(req, res, route, u) {
     const id = d.id && P.joueurs.has(d.id) ? d.id : crypto.randomUUID().slice(0, 8);
     const avant = P.joueurs.get(id);
     const j = avant || {
-      id, descripteurs: [], vies: VIES, vivant: true, touches: 0, recu: 0,
+      id, couleur: null, vies: VIES, vivant: true, touches: 0, recu: 0,
       arme: ARME_PAR_DEFAUT, munitions: CHARGEUR, renaitA: 0, rechargeA: 0, dernierTir: 0,
     };
     /* UN AUTRE PRENOM, C'EST UNE AUTRE PERSONNE : le telephone passe de main en main, et
@@ -385,36 +381,35 @@ async function api(req, res, route, u) {
      * elles sont juste a quelqu'un d'autre. */
     if (avant && avant.nom && avant.nom !== nom) {
       memoriseVisage(avant);
-      j.descripteurs = [];
-      j.apprises = [];
       j.couleur = null;
     }
     /* Et on retrouve celles de CE prenom, s'il est deja passe par la : c'est ce qui
      * evite de rescanner apres un telephone verrouille, un onglet ferme ou un
      * redemarrage du service. */
-    if (!j.descripteurs.length) retrouveVisage(j, nom);
+    if (!j.couleur) retrouveVisage(j, nom);
     j.nom = nom;
     j.equipe = d.equipe === 'bleu' ? 'bleu' : 'rouge';
     j.vu = maintenant();
     P.joueurs.set(id, j);
     pousse();
-    return json(res, 200, { id, pret: j.descripteurs.length > 0, vue: vue() });
+    return json(res, 200, { id, pret: !!j.couleur, vue: vue() });
   }
 
   if (!joueur) return json(res, 403, { ko: 'entre d\'abord' });
 
   if (route === 'visage') {
-    /* TROIS PRISES, PAS UNE : de face, puis un peu de chaque cote. On garde les trois et
-     * la ressemblance prend la MEILLEURE — un joueur de trois quarts ne se reconnait pas
-     * sur un descripteur de face, et c'est tout le temps qu'on est de trois quarts. */
-    const ds = Array.isArray(d.descripteurs) ? d.descripteurs : [d.descripteur];
-    const propres = ds.filter((x) => Array.isArray(x) && x.length === 1024).slice(0, 4);
-    if (!propres.length) return json(res, 400, { ko: 'descripteur invalide' });
-    joueur.descripteurs = propres.map((x) => x.map((v) => Math.round(v * 10000) / 10000));
-    /* LA COULEUR DU VETEMENT, prise en meme temps que le visage : c'est elle qui nomme
-     * un joueur vu de DOS, la ou aucun visage n'est disponible. */
-    joueur.couleur = Array.isArray(d.couleur) && d.couleur.length ? d.couleur : null;
-    joueur.apprises = [];
+    /* C'EST LE VETEMENT QUI IDENTIFIE, ET LUI SEUL (24 decembre 2026). On enregistrait
+     * aussi trois prises de visage ; elles ont ete retirees pour une raison qu'aucun
+     * reglage ne rattrapait : **chacun tient son telephone devant soi pour viser**, donc
+     * le visage d'un adversaire est cache par son propre appareil la plupart du temps.
+     * Un identifiant invisible n'est pas un identifiant. Reste la couleur du haut, qui
+     * se voit de face, de dos et de trois quarts. */
+    /* ON VALIDE AVANT D'ECRIRE. La premiere version assignait puis refusait : une
+     * requete malformee effacait donc la couleur deja enregistree, et le joueur
+     * redevenait « pas pret » sans que rien ne le dise. */
+    const coul = Array.isArray(d.couleur) && d.couleur.length ? d.couleur : null;
+    if (!coul) return json(res, 400, { ko: 'couleur invalide' });
+    joueur.couleur = coul;
     memoriseVisage(joueur);
     P.visagesRev++;
     /* Deux pulls identiques, et deux joueurs deviennent interchangeables de dos. On ne
@@ -429,39 +424,15 @@ async function api(req, res, route, u) {
       }
     }
     pousse();
-    return json(res, 200, { ok: true, prises: joueur.descripteurs.length, sosie });
+    return json(res, 200, { ok: true, sosie });
   }
 
   if (route === 'visages') {
     /* Ce que le tireur a besoin de savoir, et une seule fois : qui ressemble a quoi. */
-    const gens = [...P.joueurs.values()].filter((j) => j.descripteurs.length).map((j) => ({
-      id: j.id, nom: j.nom, equipe: j.equipe, couleur: j.couleur || null,
-      descripteurs: j.descripteurs.concat(j.apprises || []),
+    const gens = [...P.joueurs.values()].filter((j) => j.couleur).map((j) => ({
+      id: j.id, nom: j.nom, equipe: j.equipe, couleur: j.couleur,
     }));
     return json(res, 200, { gens });
-  }
-
-  /* APPRENDRE EN JOUANT. Les prises du scan sont faites de pres, avec la camera avant,
-   * dans la lumiere de l'ecran d'entree ; en partie on voit la personne de loin, avec
-   * l'autre camera, de trois quarts. L'ecart est mesure et il est gros : entre deux
-   * photos differentes d'une meme personne, la ressemblance tombe a 0,45 — contre 0,96
-   * pour un vetement. Alors quand le VETEMENT a nomme quelqu'un avec certitude et qu'on
-   * voyait son visage, on garde ce visage-la : il vient des conditions du jeu.
-   * Il faut que la couleur soit tres sure (c'est elle qui etiquette), sinon on
-   * apprendrait a quelqu'un le visage de son voisin. */
-  if (route === 'apprend') {
-    const vise = P.joueurs.get(String(d.de || ''));
-    const dd = d.descripteur;
-    if (!vise || !Array.isArray(dd) || dd.length !== 1024) return json(res, 400, { ko: 'prise invalide' });
-    if (!(d.sur > 0.75) || !(d.marge > 0.2)) return json(res, 200, { ok: false, ignore: 'pas assez sur' });
-    vise.apprises = vise.apprises || [];
-    vise.apprises.push(dd.map((v) => Math.round(v * 10000) / 10000));
-    /* On garde les plus RECENTES : une partie avance, la lumiere change, et de vieilles
-     * prises ne valent pas mieux que celles de la minute qui vient de passer. */
-    if (vise.apprises.length > 4) vise.apprises.shift();
-    memoriseVisage(vise);
-    P.visagesRev++;
-    return json(res, 200, { ok: true, apprises: vise.apprises.length });
   }
 
   if (route === 'tir') return json(res, 200, arbitre(joueur, String(d.cible || '')));
@@ -504,7 +475,7 @@ function demande(req, res) {
   let p = u.pathname;
   if (p === '/' || p === BASE) p = BASE + '/';
   if (!p.startsWith(BASE + '/')) return refus(res, 404, 'inconnu');
-  let rel = p.slice(BASE.length + 1) || 'essai.html';
+  let rel = p.slice(BASE.length + 1);
 
   if (rel.startsWith('api/')) {
     return api(req, res, rel.slice(4), u).catch((e) => json(res, 500, { ko: e.message }));
@@ -513,6 +484,13 @@ function demande(req, res) {
    * fichier — on le compare AVANT de chercher sur le disque, sinon il faudrait un
    * dossier par partie. */
   if (rel.replace(/\/$/, '') === SECRET) rel = 'jeu.html';
+  /* Sans le lien de la partie, il n'y a rien a montrer : il y avait ici un banc de
+     visee (`essai.html`), retire avec les modeles de visage. Une phrase vaut mieux
+     qu'un 404 nu — on tombe sur cette adresse en tapant le nom de la machine. */
+  if (!rel || rel === '/') {
+    res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' });
+    return res.end('Light Wars — il faut le lien de la partie.\n');
+  }
 
   /* LE MANIFESTE EST FABRIQUE, PAS SERVI. Son `start_url` doit mener a la PARTIE
    * (`/lw/<secret>`) et non a `/lw/`, qui sert le banc d'essai : une app installee sur
