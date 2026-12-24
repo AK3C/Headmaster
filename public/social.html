@@ -78,11 +78,12 @@ youtube.com##a[href^="/shorts/"]</pre>
   <li>Un bloqueur n'agit qu'au <b>chargement</b> de la page : ferme l'onglet
       instagram.com et rouvre-le.</li>
   <li>Toujours rien ? Colle la regle d'essai ci-dessous, ouvre
-      <b>example.com</b> : si le gros titre « Example Domain » disparait, la chaine
-      marche et ce sont mes selecteurs qu'il faut corriger. S'il est toujours la, c'est
-      AdGuard qui n'applique rien.</li>
+      <b>example.com</b> : la page n'a qu'un paragraphe (« L'usage de ce domaine est
+      reserve a des exemples… »), elle doit devenir <b>entierement vide</b>. Si le
+      paragraphe disparait, la chaine marche et ce sont mes selecteurs qu'il faut
+      corriger. S'il reste la, c'est AdGuard qui n'applique rien.</li>
 </ol>
-<pre id="essai">example.com##h1</pre>
+<pre id="essai">example.com##p</pre>
 <div class="bar"><button data-c="essai">Copier l'essai</button></div>
 
 <p class="note">Si un rayon de Shorts revient (YouTube renomme ses balises), appuie
