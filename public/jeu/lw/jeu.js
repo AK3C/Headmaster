@@ -653,16 +653,20 @@ function dessineJeu() {
 }
 
 function dessineSalon() {
-  const carte = (j) => `<li>
+  /* Un joueur qui vient de fermer son onglet s'affiche GRISE le temps du delai de grace
+     plutot que de disparaitre d'un coup : on comprend ce qui se passe, et s'il revient
+     (il rechargeait) il reprend sa place sans que la liste ait saute. */
+  const carte = (j) => `<li class="${j.absent ? 'absent' : ''}">
       <span>${j.nom}</span>${j.id === MOI ? '<span style="color:#8b97a8;font-size:12px">toi</span>' : ''}
-      <span class="${j.pret ? 'pret' : 'pas'}">${j.pret ? '✓' : '…'}</span></li>`;
+      <span class="${j.absent ? 'pas' : (j.pret ? 'pret' : 'pas')}">${j.absent ? 'parti' : (j.pret ? '✓' : '…')}</span></li>`;
   const rouges = VUE.joueurs.filter((j) => j.equipe !== 'bleu');
   const bleus = VUE.joueurs.filter((j) => j.equipe === 'bleu');
   $('#listeR').innerHTML = rouges.map(carte).join('');
   $('#listeB').innerHTML = bleus.map(carte).join('');
   $('#nbR').textContent = rouges.length;
   $('#nbB').textContent = bleus.length;
-  const prets = VUE.joueurs.filter((j) => j.pret).length;
+  /* un parti ne compte pas comme pret : sinon deux fantomes suffiraient a lancer */
+  const prets = VUE.joueurs.filter((j) => j.pret && !j.absent).length;
   const moi = VUE.joueurs.find((j) => j.id === MOI);
   $('#sousSalon').textContent = prets < 2 ? 'il faut au moins deux joueurs prêts'
     : `${prets} joueurs prêts — l'un de vous lance`;

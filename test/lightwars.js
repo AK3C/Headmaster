@@ -137,6 +137,29 @@ async function arbitrage() {
   /* et on range le salon : le banc ne doit pas laisser une partie en cours */
   for (const j of [a, b, c]) await poste('sors', { id: j.id });
   await poste('salon', { id: a.id });
+
+  /* UN ONGLET FERME SORT DES EQUIPES. Teste ICI, salon rendu : le delai de grace est
+     court dans le salon et long en partie — un trou de reseau en pleine fusillade ne
+     doit pas faire disparaitre un joueur de l'ecran des autres. Le depart se voit a la seconde — c'est le flux qui
+     se coupe — mais on laisse un delai de grace : recharger la page ferme et rouvre le
+     flux, et on n'efface pas quelqu'un qui rafraichit. */
+  const f1 = await poste('entre', { nom: 'Fantome', equipe: 'rouge' });
+  await new Promise((ok2) => {
+    const r = require('http').get(
+      { host: '127.0.0.1', port: PORT, path: `/lw/api/flux?s=${encodeURIComponent(SECRET)}&j=${f1.id}` },
+      (rep) => { rep.on('data', () => { rep.destroy(); setTimeout(ok2, 150); }); });
+    r.on('error', () => ok2());
+  });
+  const apresFermeture = await premierEtat('');
+  const fant = (apresFermeture.joueurs || []).find((j) => j.id === f1.id);
+  ok('un onglet ferme est marque parti tout de suite', fant ? fant.absent : null, true);
+  ok('mais il est encore la, le temps de revenir', !!fant, true);
+  await new Promise((r) => setTimeout(r, 10500));
+  const plusTard = await premierEtat('');
+  ok('passe le delai, il quitte les equipes',
+    (plusTard.joueurs || []).some((j) => j.id === f1.id), false);
+
+
 }
 
 const EXPR = `(async()=>{

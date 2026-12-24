@@ -181,7 +181,7 @@ function vue() {
     id: j.id, nom: j.nom, equipe: j.equipe, vies: j.vies, vivant: j.vivant,
     touches: j.touches, recu: j.recu, pret: !!j.descripteurs.length,
     munitions: j.munitions, renaitA: j.renaitA || 0, rechargeA: j.rechargeA || 0, vu: j.vu,
-    arme: j.arme || ARME_PAR_DEFAUT,
+    arme: j.arme || ARME_PAR_DEFAUT, absent: !!j.partiA,
   }));
   const score = { rouge: 0, bleu: 0 };
   for (const j of joueurs) score[j.equipe === 'bleu' ? 'rouge' : 'bleu'] += j.recu;
@@ -198,13 +198,30 @@ function pousse() {
   for (const res of P.flux) { try { res.write(m); } catch { P.flux.delete(res); } }
 }
 
+/* ====================================== QUI EST PARTI, ET DEPUIS COMBIEN DE TEMPS ===
+ * Un joueur qui ferme l'onglet restait dans les equipes trois quarts de minute : il
+ * comptait dans l'effectif, il restait une cible, et le salon paraissait plein. Le
+ * depart se VOIT pourtant tout de suite — c'est le flux qui se coupe. On compte donc les
+ * flux ouverts par joueur, et son absence commence a la seconde ou le dernier se ferme.
+ *
+ * Il faut quand meme un DELAI DE GRACE, et deux delais plutot qu'un : recharger la page
+ * ferme et rouvre le flux (on ne va pas effacer quelqu'un qui rafraichit), et un trou de
+ * reseau en pleine partie ne doit pas faire disparaitre un joueur de l'ecran des autres.
+ * Dans le salon on nettoie vite, en partie on patiente.
+ */
+const GRACE_SALON = 9000;
+const GRACE_PARTIE = 25000;
+
 function oublieLesAbsents() {
-  /* Un telephone qui a ferme l'onglet n'est plus un joueur : sinon le salon se remplit
-   * de fantomes qu'il faut virer a la main, et on n'a pas de clavier sous la main. */
-  const limite = maintenant() - 45000;
+  const t = maintenant();
+  const grace = P.phase === 'partie' ? GRACE_PARTIE : GRACE_SALON;
   let bouge = false;
   for (const [id, j] of P.joueurs) {
-    if (j.vu < limite) { memoriseVisage(j); P.joueurs.delete(id); bouge = true; }
+    const parti = j.partiA && t - j.partiA > grace;
+    /* La vieille regle reste en filet : un joueur dont on n'a plus de nouvelles du tout
+       (flux jamais ouvert, client exotique) finit par sortir lui aussi. */
+    const muet = j.vu < t - 60000;
+    if (parti || muet) { memoriseVisage(j); P.joueurs.delete(id); bouge = true; }
   }
   return bouge;
 }
@@ -329,6 +346,10 @@ async function api(req, res, route, u) {
     });
     res.write(`data: ${JSON.stringify(vue())}\n\n`);
     P.flux.add(res);
+    if (joueur) {
+      joueur.ouverts = (joueur.ouverts || 0) + 1;
+      if (joueur.partiA) { joueur.partiA = 0; pousse(); }   /* il etait annonce parti : il revient */
+    }
     /* LE FLUX OUVERT EST LA PREUVE DE PRESENCE. Sans ca il faudrait un ping a part, et
      * un joueur qui a ferme l'onglet resterait dans le salon — qu'on n'a aucun moyen de
      * nettoyer a la main depuis un telephone. */
@@ -336,7 +357,15 @@ async function api(req, res, route, u) {
       if (joueur) joueur.vu = maintenant();
       try { res.write(': bat\n\n'); } catch { /* ferme */ }
     }, 20000);
-    req.on('close', () => { clearInterval(bat); P.flux.delete(res); });
+    req.on('close', () => {
+      clearInterval(bat);
+      P.flux.delete(res);
+      if (!joueur) return;
+      joueur.ouverts = Math.max(0, (joueur.ouverts || 1) - 1);
+      /* PLUS AUCUN FLUX : il a ferme l'onglet, ou il recharge. On le marque parti tout
+         de suite — les autres le voient grise — et `tic()` le retire apres le delai. */
+      if (!joueur.ouverts) { joueur.partiA = maintenant(); pousse(); }
+    });
     return undefined;
   }
 

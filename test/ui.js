@@ -3561,3 +3561,112 @@ setTimeout(() => {
       && byId.vids.classList.contains('playing') === false
       ? 'OK' : 'KO');
 }, 11000);
+
+/* ===========================================================================
+ * 88. LE TELEPHONE, ET LUI SEUL (24 decembre 2026)
+ *
+ * Trois regles qui ne valent qu'en dessous de 540 px, et dont le piege est toujours le
+ * meme : le palier historique de la page est 900 px, or un iPad en portrait fait 820 px
+ * et tombe dedans. Ce qui est verifie ici, c'est donc autant ce qui CHANGE sur un
+ * telephone que ce qui NE CHANGE PAS sur une tablette.
+ *
+ * Le faux DOM n'a pas `matchMedia` : `estTel()` se rabat sur `innerWidth`, et c'est ce
+ * repli que le banc exerce.
+ * ========================================================================== */
+setTimeout(() => {
+  const large = ctx.window.innerWidth, haut = ctx.window.innerHeight;
+  const tel = () => { ctx.window.innerWidth = 390; ctx.window.innerHeight = 844; };
+  const pad = () => { ctx.window.innerWidth = 820; ctx.window.innerHeight = 1180; };
+
+  tel();
+  const t1 = ctx.estTel();
+  pad();
+  const t2 = ctx.estTel();
+  ctx.window.innerWidth = 1280;
+  const t3 = ctx.estTel();
+  console.log('88a. 390 px est un telephone, 820 (iPad portrait) et 1280 non :',
+    t1 === true && t2 === false && t3 === false ? 'OK' : 'KO');
+
+  /* LA LISTE. `derniereFois` lit `lastPromptAt`, que le serveur pose desormais sur
+     chaque agent : sans lui, l'ordre dependrait de l'historique rejoue — plafonne, donc
+     muet des la vingtaine d'agents. */
+  const h = 3600 * 1000;
+  const T = 1766000000000;
+  const quand = (ms) => new Date(T - ms).toISOString();
+  const liste = [
+    { id: 'vieux1', lastPromptAt: quand(30 * 24 * h) },
+    { id: 'hier', lastPromptAt: quand(20 * h) },
+    { id: 'vieux2', lastPromptAt: quand(60 * 24 * h) },
+    { id: 'tantot', lastPromptAt: quand(2 * h) },
+    { id: 'vieux3', lastPromptAt: quand(9 * 24 * h) },
+    { id: 'vieux4', lastPromptAt: quand(11 * 24 * h) },
+    { id: 'vieux5', lastPromptAt: quand(12 * 24 * h) },
+    { id: 'travaille', status: 'busy', lastPromptAt: quand(100 * 24 * h) },
+    { id: 'attend', awaiting: true, lastPromptAt: quand(99 * 24 * h) },
+  ];
+  const r = ctx.telListe(liste, T, false);
+  const ids = r.montres.map((a) => a.id);
+  console.log('88b. ce qui attend un accord passe devant ce qui tourne :',
+    ids[0] === 'attend' && ids[1] === 'travaille' ? 'OK' : 'KO');
+  console.log('88c. puis le plus recemment utilise :',
+    ids[2] === 'tantot' && ids[3] === 'hier' ? 'OK' : 'KO');
+  /* LE PLANCHER DE SIX. Au reveil, plus personne n'est frais : une liste vide ne dirait
+     rien et n'offrirait pas une porte d'entree. On garde toujours les six derniers. */
+  console.log('88d. six au minimum, meme vieux, et le reste est COMPTE :',
+    r.montres.length === 6 && r.caches === 3 ? 'OK' : 'KO');
+  console.log('88e. ... et ce sont les six premiers de l ordre, pas six au hasard :',
+    ids[4] === 'vieux3' && ids[5] === 'vieux4' ? 'OK' : 'KO');
+  const d = ctx.telListe(liste, T, true);
+  console.log('88f. deplie : tout le monde, plus rien dessous :',
+    d.montres.length === 9 && d.caches === 0 ? 'OK' : 'KO');
+  /* VINGT-QUATRE HEURES, ET PAS QUATRE (`fresh`) : l'app rouverte le lendemain matin ne
+     doit pas avoir oublie la soiree de la veille. */
+  const veille = ctx.telListe([
+    { id: 'a', lastPromptAt: quand(20 * h) }, { id: 'b', lastPromptAt: quand(23 * h) },
+    { id: 'c', lastPromptAt: quand(25 * h) }, { id: 'd', lastPromptAt: quand(40 * h) },
+    { id: 'e', lastPromptAt: quand(50 * h) }, { id: 'f', lastPromptAt: quand(60 * h) },
+    { id: 'g', lastPromptAt: quand(70 * h) }, { id: 'h', lastPromptAt: quand(80 * h) },
+  ], T, false);
+  console.log('88g. hier soir compte encore, avant-hier non (hors plancher) :',
+    veille.montres.length === 6 && veille.caches === 2 ? 'OK' : 'KO');
+
+  /* LA FENETRE. L'app agents prend tout l'ecran d'un telephone ; les carnets gardent
+     leur barre de titre, et une tablette ne change pas d'un pixel. */
+  tel();
+  const pv = ctx.fenPlace('v2', { x: null, y: null, w: null, h: null }, 390, 844);
+  const pn = ctx.fenPlace('notes', { x: null, y: null, w: null, h: null }, 390, 844);
+  pad();
+  const pp = ctx.fenPlace('v2', { x: null, y: null, w: null, h: null }, 820, 1180);
+  console.log('88h. l app agents prend l ecran du telephone :',
+    pv.x === 0 && pv.y === 0 && pv.w === 390 && pv.h === 844 ? 'OK' : 'KO');
+  console.log('88i. ... les carnets gardent leur marge, l iPad aussi :',
+    pn.x > 0 && pp.x > 0 ? 'OK' : 'KO');
+
+  /* LE CLAVIER. `inputmode="none"` est ce qui empeche celui d'iOS de monter : sur un
+     telephone, c'est lui qu'on veut, donc le champ demande `text`. */
+  tel();
+  ctx.clavAccorde();
+  const m1 = byId.txt.getAttribute('inputmode');
+  pad();
+  ctx.clavAccorde();
+  const m2 = byId.txt.getAttribute('inputmode');
+  console.log('88j. le telephone demande le clavier du systeme, l iPad les notres :',
+    m1 === 'text' && m2 === 'none' ? 'OK' : 'KO');
+  /* ET LE DOIGT DANS LE CHAMP N'OUVRE PLUS LES NOTRES. C'est le geste qui les depliait ;
+     sur un telephone il ne doit plus rien faire, sinon les deux claviers se superposent. */
+  tel();
+  ctx.clavMontre(false);
+  byId.txt.dispatch('pointerdown', {});
+  const ouvert = ctx.document.querySelector('#v2').classList.contains('clav');
+  console.log('88k. ... et le doigt dans le champ ne deplie plus nos touches :',
+    ouvert === false ? 'OK' : 'KO');
+  /* ... mais le bouton ⌨, lui, les rend : c'est la sortie de secours, elle doit
+     exister sur un telephone aussi. */
+  ctx.clavBascule();
+  console.log('88l. ... le bouton clavier les rend quand meme :',
+    ctx.document.querySelector('#v2').classList.contains('clav') === true
+      && byId.txt.getAttribute('inputmode') === 'none' ? 'OK' : 'KO');
+  ctx.clavMontre(false);
+
+  ctx.window.innerWidth = large; ctx.window.innerHeight = haut;
+}, 11500);

@@ -270,6 +270,15 @@
   .acard.busy .st em,.acard.wait .st em{font-style:normal;color:var(--busy)}
   .acard.wait .st em{color:var(--busy)}
   .acard .co{font:9px/1 var(--mono);color:#4a5561;flex:0 0 auto}
+  /* Le point du projet : pose sur TOUTES les cartes, montre sur le seul telephone —
+     c'est la que la liste est a plat et n'a plus d'en-tete de section pour le dire. */
+  .acard .pj{display:none}
+  /* « + 29 plus anciens » : sur un telephone la liste s'arrete aux recents, et ceux
+     d'avant ne sont pas caches — ils sont REPLIES, derriere cette ligne. */
+  .telplus{display:block;text-align:center;padding:7px 4px;margin:2px 0 6px;cursor:pointer;
+    border:1px dashed var(--line);border-radius:9px;letter-spacing:.06em;
+    font:8.5px/1.2 var(--mono);color:#5d6b79}
+  .telplus:active{color:var(--accent);border-color:var(--accent)}
   /* la commande soumise a ton accord, et les deux boutons : ils sont SUR la carte —
      repondre ne doit pas demander d'ouvrir l'agent d'abord */
   .acard .cmdw{flex:0 0 100%;font:9px/1.35 var(--mono);color:#d9c48a;margin-top:5px;
@@ -1326,6 +1335,55 @@
     .vide b{margin-left:4px}
     #agFoot{padding:8px 6px;font-size:8px;flex-direction:column;gap:5px}
     #agFoot s:last-child{margin-left:0}
+  }
+
+  /* =================================== LE TELEPHONE, ET LUI SEUL (540 px) ====
+   *
+   * LE PALIER DE 900 PX CI-DESSUS N'EST PAS CELUI DU TELEPHONE : un iPad tenu en
+   * portrait fait 820 px et tombe dedans — ce qu'on y ecrit change donc la tablette
+   * autant que le mobile. Tout ce qui ne doit valoir QUE sur un telephone vit ici : un
+   * iPhone fait 375 a 430 px, un iPad jamais moins de 744. Le script lit le meme
+   * nombre (`TEL_MAX`, `estTel()`) — les deux doivent rester d'accord.
+   */
+  @media (max-width:540px){
+    /* L'APP PREND TOUT L'ECRAN. La geometrie elle-meme vient du script (`fenPlace`) ;
+       ici on retire ce qui n'a plus de sens une fois les bords colles aux bords : le
+       coin arrondi, l'ombre portee, et la BARRE DE TITRE — c'est la poignee qui sert a
+       deplacer la fenetre, on ne deplace pas une fenetre sur un telephone, et elle
+       coutait 30 px de hauteur a la conversation. */
+    #v2{border-radius:0;padding-top:0}
+    #v2,#v2.sel{box-shadow:none}
+    #v2 > .titre{display:none}
+    /* ... et la colonne des agents touche alors le bord haut : elle n'etait pas dans
+       la liste des elements proteges de l'encoche, la barre de titre la tenant a
+       distance jusqu'ici. */
+    #agentsCol{padding-top:max(10px,env(safe-area-inset-top))}
+
+    /* LA COLONNE DES AGENTS DEBORDAIT SUR LA CONVERSATION. Mesure du 24 decembre 2026
+       a 390 px : la piste de la grille fait 72 px, `#agentsCol` en impose 92 — les
+       20 px d'ecart passaient PAR-DESSUS le flux, sur toute sa hauteur. Les deux
+       valeurs doivent s'accorder ; c'est la piste qui decide, et la colonne s'y plie. */
+    #v2,#v2.solo,#v2.noedit,
+    #v2.doc,#v2.doc.solo,#v2.doc.noedit{grid-template-columns:86px minmax(0,1fr) minmax(0,0fr)}
+    #v2.web,#v2.web.solo,#v2.web.noedit,
+    #v2.vids,#v2.vids.solo,#v2.vids.noedit{grid-template-columns:86px minmax(0,0fr) minmax(0,1fr)}
+    #agentsCol{width:auto}
+
+    /* Le point du projet, en haut a gauche de la carte : la liste est a plat (voir
+       `telListe`), c'est lui qui dit a qui appartient l'agent. */
+    .acard{padding-top:12px}
+    .acard .pj{display:block;position:absolute;left:5px;top:5px;width:7px;height:7px;
+      border-radius:50%}
+
+    /* LES COMMANDES DE L'APP PRENNENT UNE LIGNE POUR ELLES. Mesure a 390 px : la
+       rangee depassait le bandeau de 57 px — les deux derniers boutons tombaient hors
+       de l'ecran, donc injoignables, et on ne le voyait pas. Les serrer a 28 px les
+       aurait rendus intapables ; ils passent a la ligne, et la hauteur vient de la
+       barre de titre qu'on vient de retirer. Le nom du projet y gagne au passage. */
+    #toprow{flex-wrap:wrap;padding:4px 6px 5px;gap:4px}
+    #toprow #wtoolsHome{width:100%}
+    #toprow .wtools{width:100%;justify-content:space-between;gap:2px}
+    #wschip .wn{max-width:150px;font-size:10px}
   }
 
   /* Changer d'espace remplace TOUT ce qui est a l'ecran d'un coup : sans un geste, on
@@ -10122,13 +10180,30 @@ function fenEl(app) {
   if (document.getElementById) return document.getElementById(app);
   return document.querySelector ? document.querySelector('#' + app) : null;
 }
+/**
+ * L'APP AGENTS PREND TOUT L'ECRAN D'UN TELEPHONE.
+ *
+ * Les 1 % de marge, le coin arrondi et la barre de titre sont faits pour un bureau ou
+ * plusieurs fenetres se chevauchent. Sur 390 px, ils coutent une bordure de chaque cote
+ * et 30 px de haut a une conversation qui n'en a deja pas assez — et la poignee ne sert
+ * a rien : on ne range pas des fenetres au pouce, on change d'univers par l'arc.
+ *
+ * Seule `v2` est concernee : les carnets et l'atelier gardent leur barre, c'est par
+ * elle qu'on les manipule. Et les places rangees (`FENETRES`) ne sont ni lues ni
+ * ecrasees — rebranche sur un grand ecran, la fenetre retrouve la sienne.
+ */
+function fenPlace(app, s, W, H) {
+  if (app === 'v2' && estTel()) return { x: 0, y: 0, w: W, h: H };
+  return fenBornes(s, W, H);
+}
+
 function fenetrePose(app) {
   const el = fenEl(app);
   const s = FENETRES[app];
   if (!el || !el.style || !s) return;
   const W = window.innerWidth || 1024, H = window.innerHeight || 768;
   FEN_VUE.W = W; FEN_VUE.H = H;   // l'ecran sur lequel cette pose a ete faite
-  const b = fenBornes(s, W, H);
+  const b = fenPlace(app, s, W, H);
   el.style.left = b.x + 'px'; el.style.top = b.y + 'px';
   el.style.width = b.w + 'px'; el.style.height = b.h + 'px';
 }
