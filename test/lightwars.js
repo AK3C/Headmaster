@@ -134,9 +134,11 @@ async function arbitrage() {
   ok('le chargeur se vide', vide.ko, (v) => v === 'tu recharges' || v === 'chargeur vide');
   await new Promise((r) => setTimeout(r, 2400));
   ok('et il se remplit tout seul', (await poste('tir', { id: a.id, cible: b.id })).tir, true);
-  /* et on range le salon : le banc ne doit pas laisser une partie en cours */
-  for (const j of [a, b, c]) await poste('sors', { id: j.id });
+  /* ET ON RANGE LE SALON — dans cet ordre. On sortait les joueurs AVANT de demander le
+     retour au salon : la route exige un joueur connu, elle repondait « entre d'abord »,
+     et la partie restait ouverte. Le banc croyait ranger et ne rangeait rien. */
   await poste('salon', { id: a.id });
+  for (const j of [a, b, c]) await poste('sors', { id: j.id });
 
   /* UN ONGLET FERME SORT DES EQUIPES. Teste ICI, salon rendu : le delai de grace est
      court dans le salon et long en partie — un trou de reseau en pleine fusillade ne

@@ -400,3 +400,28 @@ qui ne doit pas bouger **vole le defilement a tous les autres**, et le symptome 
   deux instances qui partagent `lightwars.json` se marchent dessus : lancer le banc
   pendant une partie en effacait les visages. D'ou `PD_LW_ETAT`, et un banc qui tire son
   propre secret dans `/tmp`. Meme piege que le `server.js` d'essai de phone_director.
+
+## Un onglet ferme sort des equipes (24 decembre 2026)
+
+Un joueur qui fermait son onglet restait trois quarts de minute dans les equipes : il
+comptait dans l'effectif, bloquait le compte des « prets », et restait une cible en
+partie. Or **le depart se voit a la seconde** — c'est le flux SSE qui se coupe. Le salon
+compte donc les flux ouverts **par joueur** (`ouverts`), et l'absence commence quand le
+dernier se ferme (`partiA`).
+
+- **Deux delais de grace, pas un** : **9 s dans le salon**, **25 s en partie**. Recharger
+  la page ferme et rouvre le flux — on n'efface pas quelqu'un qui rafraichit — et un trou
+  de reseau en pleine fusillade ne doit pas faire disparaitre un joueur de l'ecran des
+  autres.
+- **Il s'affiche GRISE et barre pendant ce delai** plutot que de disparaitre d'un coup :
+  on comprend ce qui se passe, et s'il revient il reprend sa place sans que la liste ait
+  saute. Un parti **ne compte pas comme pret** — sinon deux fantomes suffiraient a
+  lancer une partie.
+- L'ancienne regle (soixante secondes sans aucune nouvelle) reste **en filet**, pour un
+  client qui n'ouvrirait jamais de flux.
+
+**Et le banc ne rangeait pas ce qu'il croyait ranger** : il faisait sortir ses joueurs
+PUIS demandait le retour au salon — or cette route exige un joueur connu, elle repondait
+« entre d'abord », et la partie restait ouverte. Le controle du delai de grace mesurait
+donc les 25 s de la partie au lieu des 9 s du salon. L'ordre compte : **le salon
+d'abord, les departs ensuite**.
