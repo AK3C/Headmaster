@@ -89,6 +89,19 @@ youtube.com##a[href^="/shorts/"]</pre>
 <pre id="essai">example.com##p</pre>
 <div class="bar"><button data-c="essai">Copier l'essai</button></div>
 
+<ol start="4">
+  <li>La page d'essai devient vide mais Instagram ne bouge pas ? Ouvre
+      instagram.com <b>dans Safari</b>, pas par l'icone de l'ecran d'accueil : une appli
+      posee sur l'ecran d'accueil tourne dans un process a part, ou le bloqueur
+      n'intervient pas forcement. C'est le partage qui tranche entre les deux.</li>
+  <li>Et pour savoir si AdGuard agit <b>sur ce site-la</b>, colle la regle brutale
+      ci-dessous : <b>toutes</b> les icones d'Instagram doivent disparaitre. Si elles
+      restent, rien n'est applique sur instagram.com ; si elles partent, ce sont mes
+      selecteurs de Reels qui sont faux.</li>
+</ol>
+<pre id="brut">instagram.com##svg</pre>
+<div class="bar"><button data-c="brut">Copier la brutale</button></div>
+
 <p class="note">Si un rayon de Shorts revient (YouTube renomme ses balises), appuie
 longuement dessus dans AdGuard &gt; <b>Bloquer l'element</b> : il ajoute la regle tout
 seul, et tu me l'envoies pour que je la range ici.</p>
@@ -97,7 +110,7 @@ l'ecran d'accueil ; ces regles-la ne sont pas du JavaScript, c'est Safari qui le
 applique. Si l'icone laisse quand meme passer un Short, ouvre le site dans Safari.</p>
 
 <script>
-  var SRC = { ig: 'ig', yt: 'yt', essai: 'essai' };
+  var SRC = { ig: 'ig', yt: 'yt', essai: 'essai', brut: 'brut' };
   function texte(id){ return document.getElementById(id).innerText.trim(); }
   document.querySelectorAll('button').forEach(function (b) {
     b.onclick = function () {
