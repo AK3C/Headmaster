@@ -1393,6 +1393,34 @@
     #toprow #wtoolsHome{width:100%}
     #toprow .wtools{width:100%;justify-content:space-between;gap:2px}
     #wschip .wn{max-width:150px;font-size:10px}
+
+    /* LE CHAMP DE CONSIGNE FAISAIT ZERO PIXEL DE LARGE (24 decembre 2026).
+     *
+     * Antoine : « impossible de cliquer sur la zone qui ouvre le clavier pour parler a
+     * un agent ». Mesure a 390 px : la rangee dispose de 280 px et en reclamait 325 —
+     * le destinataire (120), quatre boutons ronds de 40 et cinq ecarts de 9. Le champ
+     * est le seul element elastique de la rangee : c'est LUI qui absorbait les 45 px de
+     * trop, en tombant a zero. Il n'y avait donc rien a toucher, et rien ne le disait —
+     * la rangee avait l'air complete.
+     *
+     * Le destinataire passe SUR SA PROPRE LIGNE plutot que d'etre sacrifie : savoir a
+     * qui part la consigne vaut bien une ligne de 10 px, et il n'en reste aucune trace
+     * ailleurs a l'ecran une fois l'en-tete masque. Les boutons descendent a 36 px —
+     * c'est encore une cible franche — et le champ garde 90 px quoi qu'il arrive.
+     *
+     * ATTENTION A L'ORDRE : ce bloc est pose avant les regles du composeur (vers la
+     * ligne 1700), donc a specificite egale ce sont ELLES qui gagneraient. D'ou le
+     * `#v2` en tete de chacune — c'est le meme piege qui laissait `#cprompt` a 120 px
+     * alors que le palier de 900 px le voulait a 64. */
+    #v2 #composer .row{flex-wrap:wrap;gap:6px;padding:7px 8px 8px}
+    #v2 #composer #cprompt{order:-1;width:100%;max-width:100%;font-size:10px;margin-bottom:1px}
+    #v2 #composer .rnd{width:36px;height:36px;min-width:36px;font-size:14px;border-radius:9px}
+    #v2 #composer textarea{min-width:90px}
+    /* Les rappels de raccourcis (« ⏎ ENVOIE · ESC SORT · Z DICTEE ») se voulaient deja
+       absents du telephone, au palier de 900 px — et ils s'y affichaient quand meme :
+       meme piege d'ordre, `#chint{display:flex}` est ecrit plus bas dans la feuille.
+       Quatre touches qu'aucun telephone n'a, contre une ligne de conversation. */
+    #v2 #chint{display:none}
   }
 
   /* Changer d'espace remplace TOUT ce qui est a l'ecran d'un coup : sans un geste, on
@@ -9987,6 +10015,30 @@ function arcPetite(W, H) {
   return Math.max(ARC_MIN, Math.min(Math.round(w), W - 16));
 }
 
+/**
+ * SUR UN TELEPHONE, LA CONSOLE NE DESCEND PAS SUR LA BARRE DE SAISIE (24 decembre 2026).
+ *
+ * Elle s'ouvre seule (`ARC_DEF.ouvert`) et se pose en bas a DROITE. Sur 390 x 844 cela
+ * donne 146 x 249 a partir de (226, 577) : exactement par-dessus la moitie droite du
+ * composeur — le champ, les quatre boutons et la fleche d'envoi. Avec un `z-index` de
+ * 30 contre 20, c'est elle qui recoit le doigt, et comme elle est a demi transparente
+ * sur ce coin on ne voit meme pas qu'on tape dans une autre fenetre : on croit que le
+ * champ est mort. C'etait vrai de TOUS les telephones, des le premier chargement.
+ *
+ * Le plancher n'est donc plus le bas de l'ecran mais le HAUT DU COMPOSEUR — mesure, pas
+ * estime : sa hauteur change avec les pieces jointes et avec le texte qu'on tape. Sur
+ * un grand ecran rien ne change, la fenetre a la place de se ranger ailleurs.
+ */
+function arcPlancher(H) {
+  if (!estTel()) return H;
+  const c = $('#composer');
+  const r = (c && c.getBoundingClientRect) ? c.getBoundingClientRect() : null;
+  // Une autre app a l'ecran masque le composeur : sa mesure vaut zero, et s'en servir
+  // remonterait la console tout en haut pour rien.
+  if (!r || !r.height || r.top < H * 0.4) return H;
+  return Math.round(r.top) - 6;
+}
+
 /** La hauteur de l'encoche, mesuree sur la sonde — plus un cheveu pour le doigt. */
 function arcHaut() {
   const p = $('#safeTop');
@@ -10043,8 +10095,9 @@ function arcPose() {
   // d'une tablette : la fenetre etait montee trop haut et plus rien ne permettait de la
   // redescendre. Le plancher est donc l'encoche, et le plafond laisse toujours la
   // poignee entiere au-dessus du bord bas.
-  const y = ARC.y === null ? Math.max(fenHaut(), H - h - 18)
-    : Math.max(fenHaut(), Math.min(ARC.y, H - ARC_TETE - 4));
+  const bas = arcPlancher(H);
+  const y = ARC.y === null ? Math.max(fenHaut(), bas - h - 18)
+    : Math.max(fenHaut(), Math.min(ARC.y, bas - ARC_TETE - 4));
   el.style.left = x + 'px'; el.style.top = y + 'px';
   el.style.width = w + 'px';
   el.style.height = ARCADE_MIN ? '' : h + 'px';

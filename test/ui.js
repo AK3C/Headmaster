@@ -3668,5 +3668,25 @@ setTimeout(() => {
       && byId.txt.getAttribute('inputmode') === 'none' ? 'OK' : 'KO');
   ctx.clavMontre(false);
 
+  /* LA CONSOLE ARCADE NE SE POSE PLUS SUR LA BARRE DE SAISIE. Elle s'ouvre seule et se
+     range en bas a droite : sur 390 x 844 cela tombait exactement sur la moitie droite
+     du composeur, `z-index` 30 contre 20 — le champ etait sous une autre fenetre, et
+     l'on croyait qu'il ne repondait pas. */
+  byId.composer._rect = { top: 760, bottom: 844, height: 84, left: 86, right: 390, width: 304 };
+  pad();
+  const g = ctx.arcPlancher(1180);
+  tel();
+  const t = ctx.arcPlancher(844);
+  console.log('88m. sur un grand ecran, la console descend jusqu au bas de l ecran :',
+    g === 1180 ? 'OK' : 'KO');
+  console.log('88n. sur un telephone, elle s arrete au-dessus du composeur :',
+    t === 754 ? 'OK' : 'KO');
+  /* UNE AUTRE APP A L ECRAN MASQUE LE COMPOSEUR : sa mesure vaut zero, et s'en servir
+     remonterait la console tout en haut pour rien. */
+  byId.composer._rect = { top: 0, bottom: 0, height: 0, left: 0, right: 0, width: 0 };
+  console.log('88o. ... mais un composeur masque ne la remonte pas :',
+    ctx.arcPlancher(844) === 844 ? 'OK' : 'KO');
+  byId.composer._rect = null;
+
   ctx.window.innerWidth = large; ctx.window.innerHeight = haut;
 }, 11500);

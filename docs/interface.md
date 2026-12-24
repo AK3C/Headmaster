@@ -70,6 +70,37 @@ Deux defauts mesures le meme jour, invisibles sur tout autre ecran :
   qu'il n'existe pas. Ils passent a la ligne plutot que d'etre serres a 28 px — la
   hauteur vient de la barre de titre retiree.
 
+**LE CHAMP DE CONSIGNE FAISAIT ZERO PIXEL DE LARGE**, et c'est ce qu'Antoine a vu en
+premier : « impossible de cliquer sur la zone qui ouvre le clavier pour parler a un
+agent ». Deux causes, independantes, qui se cumulaient — et aucune ne se voit sans
+mesurer :
+
+- la rangee du composeur dispose de **280 px** a 390 px d'ecran et en reclamait **325** :
+  le destinataire (120 — son `max-width:64px` du palier de 900 px etait lui-meme perdu,
+  voir le piege d'ordre ci-dessous), quatre boutons ronds de 40 et cinq ecarts de 9. Le
+  champ est le **seul element elastique** de la rangee : c'est lui qui absorbe le
+  debordement, en tombant a zero. Rien ne le dit — la rangee a l'air complete, il n'y a
+  simplement plus rien a toucher. Le destinataire est passe **sur sa propre ligne** (on
+  doit savoir a qui part la consigne, et l'en-tete est masque), les boutons a 36 px, et
+  le champ garde 90 px quoi qu'il arrive ;
+- **la console arcade se posait dessus.** Elle s'ouvre seule (`ARC_DEF.ouvert`) et se
+  range en bas a DROITE : sur 390 x 844 cela fait 146 x 249 a partir de (226, 577),
+  c'est-a-dire exactement par-dessus la moitie droite du composeur, `z-index` 30 contre
+  20. C'etait vrai de **tous les telephones, des le premier chargement**. Son plancher
+  n'est donc plus le bas de l'ecran mais le **haut du composeur** (`arcPlancher`),
+  **mesure** et non estime — la hauteur du composeur change avec les pieces jointes et
+  avec le texte qu'on tape. Au-dessus de 540 px, rien ne bouge.
+
+**LE PIEGE D'ORDRE, QUI A DEJA COUTE DEUX FOIS.** Les deux paliers (`900` et `540`)
+sont ecrits vers la ligne 1250-1400 de la feuille, mais **le composeur, `#cprompt` et
+`#chint` sont definis plus bas** (vers 1700). A specificite egale, c'est la derniere
+regle qui gagne : `#cprompt{max-width:64px}` et `#chint{display:none}`, tous deux ecrits
+« pour le telephone » au palier de 900 px, **n'ont jamais rien fait** — le destinataire
+restait a 120 px et les rappels de raccourcis clavier s'affichaient sur un appareil qui
+n'a ni `ESC` ni `Z`. Toute regle d'un palier qui vise le composeur doit donc etre
+prefixee de **`#v2`**. A verifier systematiquement : une regle ecrite dans un palier
+n'est pas une regle appliquee.
+
 Et un piege de mesure : en colonne (`flex-direction:column`), **`flex:1` regle la
 hauteur, pas la largeur**. `.acard .tx` gardait donc la largeur de son contenu, et les
 trois mots du resume — qui n'ont pas de `max-width`, contrairement au nom — etiraient la
