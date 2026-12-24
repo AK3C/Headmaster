@@ -145,6 +145,25 @@
                color:var(--ink); display:flex; align-items:center; justify-content:center; }
   #recharger.pleine { opacity:.35; }
   #recharger.besoin { background:#3a2f17; color:#ffd27a; animation:batt 1.1s ease-in-out infinite; }
+  #viser { width:72px; flex:0 0 72px; height:88px; border-radius:36px; margin:0; background:#1b2430;
+           color:var(--ink2); display:flex; align-items:center; justify-content:center; }
+  #viser.on { background:#15301f; color:var(--ok); box-shadow:inset 0 0 0 2px #36c08a55; }
+  /* La lunette : une vignette sombre et deux arcs. Le trou reste GRAND — un vrai
+     masque circulaire cacherait les adversaires qu'on cherche justement a reperer. */
+  #lunette { position:absolute; inset:0; pointer-events:none; opacity:0; transition:opacity .18s; }
+  #lunette.on { opacity:1; }
+  #lunette:before { content:''; position:absolute; inset:0;
+    background:radial-gradient(circle at 50% 50%, #0000 26%, #000a 62%, #000e 100%); }
+  /* centre par `translate`, pas par des marges : avec un `max-width`, une marge en vw
+     ne vaut plus la moitie de la largeur et le cercle part de travers. */
+  #lunette:after { content:''; position:absolute; left:50%; top:50%; width:min(62vw,420px);
+    aspect-ratio:1; transform:translate(-50%,-50%);
+    border:1px solid #ffffff33; border-radius:50%; }
+  #lunette i { position:absolute; left:50%; top:50%; background:#ffffff40; }
+  #lunette i.h { width:100%; height:1px; margin-left:-50%; }
+  #lunette i.v { height:100%; width:1px; margin-top:-50%; }
+  #vue.zoom video, #vue.zoom #marques { transform:scale(var(--zoom)); transform-origin:50% 50%; }
+  #vue.zoom #croix { width:44px; height:44px; margin:-22px 0 0 -22px; border-width:1px; }
   /* l'arme : posee en bas a droite, elle recule a chaque coup */
   /* L'arme tient dans le coin bas droit sans mordre sur le bouton de tir : elle est
      posee AU-DESSUS de la barre du bas, legerement penchee vers le centre. */
@@ -349,6 +368,7 @@
     <canvas id="marques"></canvas>
     <div id="flash"></div>
     <div id="peril"></div>
+    <div id="lunette"><i class="h"></i><i class="v"></i></div>
     <div id="croix"></div>
     <div id="mot"></div>
     <div id="hautJeu">
@@ -378,6 +398,15 @@
         <!-- RECHARGER A LA MAIN : attendre d'etre a sec, c'est se faire toucher pendant
              qu'on attend. On recharge quand c'est calme, comme dans n'importe quel jeu
              de tir. -->
+        <!-- LE MODE VISE : l'image grossit, un cadre de lunette apparait, et le
+             reticule devient plus fin. Sur une cible a cinq metres, un degre d'ecart se
+             paie — le zoom rend ce degre visible. -->
+        <button id="viser" aria-label="viser">
+          <svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true">
+            <circle cx="12" cy="12" r="7.5" fill="none" stroke="currentColor" stroke-width="2"/>
+            <path d="M12 1v4M12 19v4M1 12h4M19 12h4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+          </svg>
+        </button>
         <button id="recharger" aria-label="recharger">
           <svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true">
             <path d="M12 5V2L8 6l4 4V7a5 5 0 1 1-5 5H5a7 7 0 1 0 7-7z" fill="currentColor"/>

@@ -24,10 +24,15 @@
 
 const $ = (s) => document.querySelector(s);
 const SECRET = decodeURIComponent(location.pathname.split('/').filter(Boolean).pop() || '');
-/* La couleur du vetement separe a 0,96 contre 0,26 — trois fois mieux que le visage le
-   faisait (0,46 contre 0,35), elle se voit de dos, et elle ne coute qu'une lecture de
-   pixels. C'est le seul identifiant du jeu. */
-let SEUIL_COUL = 0.55, MARGE_COUL = 0.12;
+/* LE PLUS RESSEMBLANT L'EMPORTE, ET LE SEUIL EST BAS (24 decembre 2026). Il valait 0,55
+   avec une marge de 0,12 sur le second : Antoine s'est vu refuser a **0,54** — un
+   centieme — sous le nom qui etait pourtant le sien. Entre le scan et la partie, la
+   lumiere change, et une ressemblance de vetement ne tient pas les memes chiffres qu'en
+   laboratoire (0,96 sur deux cadrages de la MEME image).
+   Le reglage voulu par Antoine, et c'est le bon arbitrage pour un jeu de famille :
+   **on prend celui qui ressemble le plus**, du moment qu'il depasse 0,10. Mieux vaut se
+   tromper de cible de temps en temps que de ne jamais pouvoir toucher personne. */
+let SEUIL_COUL = 0.10, MARGE_COUL = 0;
 
 let human = null, VUE = null, GENS = [], fluxSSE = null;
 /* On reprend son identite apres un rechargement — Safari recharge la page des que le
@@ -40,6 +45,11 @@ let MOI = localStorage.getItem('lw_moi') || null;
    salon ne fait que proposer. */
 let ETAPE = 'entree';
 let camJeu = null, camSelfie = null, equipe = 'rouge';
+/* LE ZOOM N'EST PAS QU'UN EFFET : il change la correspondance entre l'ecran et l'image.
+   Toute la visee passe par `echelleVideo`, qui en tient compte — sans quoi le reticule
+   designerait un point et le tir en toucherait un autre, le bug meme de decembre. */
+let ZOOM = 1;
+const ZOOM_VISE = 2;
 let viseur = null;        /* la derniere tete vue dans le cercle */
 let occupe = false;       /* une detection tourne : on n'en lance pas deux */
 let enTir = false;
@@ -261,7 +271,7 @@ function nommeParCouleur(sig) {
   const [un, deux] = notes;
   if (!un) return null;
   return { id: un.id, nom: un.nom, s: un.s, second: deux ? deux.s : 0,
-    sur: un.s >= SEUIL_COUL && (!deux || un.s - deux.s >= MARGE_COUL) };
+    sur: un.s >= SEUIL_COUL && (!MARGE_COUL || !deux || un.s - deux.s >= MARGE_COUL) };
 }
 
 /* Le torse d'un corps detecte : entre les epaules et les hanches quand on les voit,
@@ -299,9 +309,11 @@ let RECHARGE_VUE = 2200;  /* le salon dit la vraie duree ; valeur d'attente en a
  * l'autre equipe ». On exige maintenant que le reticule soit POSE SUR la tete. */
 function echelleVideo(video, canvas) {
   /* `cover` agrandit par le plus grand des deux rapports ; prendre la hauteur seule
-     donnait un rayon faux des que la video etait rognee en largeur. */
+     donnait un rayon faux des que la video etait rognee en largeur. Le zoom de visee
+     s'y multiplie : a x2, un pixel d'image occupe deux pixels d'ecran, donc le cercle
+     de visee couvre deux fois moins d'image — c'est tout l'interet. */
   const l = video.clientWidth || canvas.width, h = video.clientHeight || canvas.height;
-  return Math.max(l / canvas.width, h / canvas.height) || 1;
+  return (Math.max(l / canvas.width, h / canvas.height) || 1) * ZOOM;
 }
 
 function ecartAuReticule(box, video, canvas) {
@@ -830,6 +842,20 @@ $('#bRejouer').onclick = async () => {
 /* le tir : `pointerdown` et pas `click` — un jeu ne se joue pas au relachement */
 $('#feu').addEventListener('pointerdown', (e) => { e.preventDefault(); tire(); });
 $('#recharger').addEventListener('pointerdown', (e) => { e.preventDefault(); recharge(); });
+$('#viser').addEventListener('pointerdown', (e) => { e.preventDefault(); vise(); });
+
+/* Le zoom est NUMERIQUE : on agrandit l'image recue, on ne demande rien a l'objectif.
+   La detection, elle, continue de travailler sur l'image ENTIERE — ce qui est hors du
+   cadre reste vu, et un adversaire qui sort du zoom n'a pas disparu pour autant. */
+function vise(forcer) {
+  ZOOM = forcer === undefined ? (ZOOM === 1 ? ZOOM_VISE : 1) : (forcer ? ZOOM_VISE : 1);
+  const on = ZOOM !== 1;
+  $('#vue').classList.toggle('zoom', on);
+  $('#vue').style.setProperty('--zoom', ZOOM);
+  $('#lunette').classList.toggle('on', on);
+  $('#viser').classList.toggle('on', on);
+  bip(on ? 760 : 520, 0.04, 'square', 0.08);
+}
 
 /* Delegation : les cartes sont redessinees a chaque rendu, un `onclick` pose sur
    chacune disparaitrait avec elles. */
@@ -863,6 +889,7 @@ async function recharge() {
 document.addEventListener('keydown', (e) => {
   if (e.code === 'Space') { e.preventDefault(); tire(); }
   if (e.code === 'KeyR') { e.preventDefault(); recharge(); }
+  if (e.code === 'KeyV') { e.preventDefault(); vise(); }
 });
 
 /* ========================================================================= demarrage === */

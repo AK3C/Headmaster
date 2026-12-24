@@ -312,17 +312,20 @@ const COULEUR_T = `function essaiCouleurs() {
        fois. Ses doubles se volaient la marge, « pas sur » l'emportait, et plus personne
        ne pouvait le toucher — alors que lui touchait tout le monde. */
     doubles: (() => {
-      const sig = Array.from({ length: 27 }, (_, i) => (i === 1 ? 1 : 0));
-      const avant = GENS;
-      const vAvant = VUE;
-      GENS = [{ id: 'vieux1', nom: 'A2a', couleur: sig },
-              { id: 'vieux2', nom: 'A2b', couleur: sig },
-              { id: 'ici', nom: 'Antoine', couleur: sig }];
+      /* Les anciens pseudos portent le MEME t-shirt, et la prise d'alors colle meme un
+         peu mieux a ce qu'on voit : sans le filtre des presents, c'est un joueur PARTI
+         qui serait designe — et le tir ne toucherait personne. */
+      const vu = Array.from({ length: 27 }, (_, i) => (i === 1 ? 1 : 0));
+      const presque = Array.from({ length: 27 }, (_, i) => (i === 1 ? 0.9 : (i === 2 ? 0.1 : 0)));
+      const avant = GENS, vAvant = VUE;
+      GENS = [{ id: 'vieux1', nom: 'A2a', couleur: vu },
+              { id: 'ici', nom: 'Antoine', couleur: presque }];
       VUE = { joueurs: [{ id: 'ici', nom: 'Antoine' }] };
-      const r = nommeParCouleur(sig);
-      const avecPartis = (() => { VUE = { joueurs: [] }; return nommeParCouleur(sig); })();
+      const r = nommeParCouleur(vu);
+      VUE = { joueurs: [] };
+      const sans = nommeParCouleur(vu);
       GENS = avant; VUE = vAvant;
-      return { nomme: r && r.sur ? r.nom : null, sansFiltre: avecPartis && avecPartis.sur };
+      return { nomme: r && r.sur ? r.nom : null, sansFiltre: sans && sans.sur ? sans.nom : null };
     })(),
     /* PLUS AUCUN VISAGE DANS LA CHAINE : ni modele charge, ni fonction pour en deduire
        un torse. Le banc le verifie, parce que c'est la tentation evidente au prochain
@@ -572,9 +575,9 @@ setTimeout(async () => {
      aucune seconde facon de viser un torse, donc aucun ecart possible entre les deux. */
   ok('plus rien ne depend d\'un visage', g.sansVisage, true);
   ok('les anciens pseudos ne volent plus l\'identification', g.doubles.nomme, 'Antoine');
-  /* et sans le filtre, c'est bien l'ambiguite qui l'emportait : le controle du dessus
-     ne prouve rien si le cas d'avant passait deja. */
-  ok('sans ce filtre, personne n\'etait nomme', g.doubles.sansFiltre, false);
+  /* et sans le filtre, c'est bien un PARTI qui gagnait — le controle du dessus ne
+     prouverait rien si le cas d'avant passait deja. */
+  ok('sans ce filtre, c\'est un joueur parti qui etait designe', g.doubles.sansFiltre, 'A2a');
   ok('les deux promeneurs sont vus', cps.corps, 2);
   /* MESURE : meme torse a deux tailles 0,96 ; le torse du voisin 0,26. La couleur separe
      mieux que le visage (0,83 contre 0,36) — tant que deux joueurs ne s'habillent pas

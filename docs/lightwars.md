@@ -582,3 +582,21 @@ plus bas. Au chargement du fichier elle n'existe pas encore, l'erreur partait da
 `catch` (large) du bloc de lecture, et **la purge ne se faisait jamais sans que rien ne
 le signale**. `Date.now()` directement. A retenir : un `catch` pose pour « premier
 demarrage » avale aussi les erreurs de programmation.
+
+## Le plus ressemblant gagne, et un mode visee (24 decembre 2026)
+
+- **SEUIL A 0,10, PLUS AUCUNE MARGE.** Antoine s'est vu refuser a **0,54** pour un seuil
+  a 0,55 — sous le nom qui etait pourtant le sien. Les 0,96 mesures au banc comparent
+  deux cadrages de la MEME image ; entre un scan et une partie, la lumiere a change et
+  les chiffres tombent. Le reglage voulu : **celui qui ressemble le plus l'emporte**, du
+  moment qu'il depasse 0,10. Se tromper de cible de temps en temps vaut mieux que de ne
+  jamais pouvoir toucher personne.
+  Consequence a connaitre : le filtre des **joueurs presents** devient le seul garde-fou
+  contre un nom errone — sans lui, un joueur parti serait desormais designe sans hesiter.
+- **UN MODE VISEE** (bouton ◎ a gauche du FEU, touche `v`) : l'image grossit deux fois,
+  une lunette s'affiche, et le reticule se resserre. Le zoom est **numerique** et pose en
+  CSS, mais il entre dans `echelleVideo` : a x2, le cercle de visee couvre deux fois
+  moins d'image, donc on vise deux fois plus fin. Sans ce report, le reticule designerait
+  un point et le tir en toucherait un autre — le bug de decembre, exactement.
+  **La detection continue de travailler sur l'image entiere** : ce qui sort du cadre
+  reste vu, et les etiquettes des adversaires ne disparaissent pas parce qu'on a zoome.
