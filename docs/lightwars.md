@@ -600,3 +600,37 @@ demarrage » avale aussi les erreurs de programmation.
   un point et le tir en toucherait un autre — le bug de decembre, exactement.
   **La detection continue de travailler sur l'image entiere** : ce qui sort du cadre
   reste vu, et les etiquettes des adversaires ne disparaissent pas parce qu'on a zoome.
+
+## Deviner la couleur malgre l'ombre et le soleil (24 decembre 2026)
+
+Le symptome d'Antoine — « inconnu (Coucou 0,54) » sous son propre nom — n'etait pas un
+probleme de seuil : c'etait **la lumiere**. Trois corrections dans `signatureCouleur`,
+et chacune repond a une mesure.
+
+- **LA LUMIERE AMBIANTE EST MESUREE A PART** (`refLumiere`, « monde gris ») : moyenne des
+  canaux sur l'image ENTIERE, par laquelle on divise chaque pixel. Reste la couleur du
+  vetement **relativement a sa scene**, qui ne bouge plus quand on passe de l'ombre au
+  soleil. La moyenne se prend sur l'image, **jamais sur le torse seul** — un torse uni
+  est sa propre moyenne, le normaliser par lui-meme rendrait du gris a tous les coups.
+- **LA CORRECTION EST PARTIELLE** (exposant 0,75). A pleine force, une image qui ne
+  contient QUE le vetement — un adversaire colle a l'objectif — redevient grise et
+  **toutes les couleurs se valent** (mesure : bleu contre rouge, 1,00). Aux trois quarts,
+  l'eclairage est compense sans que la couleur s'efface. Le prix : une lampe tres chaude
+  se corrige un peu moins bien (0,81 au lieu de 0,92).
+- **PLUS DE BASCULE ENTRE « COULEUR » ET « GRIS »**, et c'est la correction decisive. Un
+  gris-bleu photographie au soleil tombait du cote couleur, le MEME a l'ombre du cote
+  gris : **0,00** de ressemblance. La cause n'est pas le reglage du seuil — dans les tons
+  sombres les trois canaux se rapprochent (8 bits, l'arrondi mange les ecarts) et la
+  saturation chute mecaniquement. Chaque pixel est donc **reparti entre les deux** selon
+  sa saturation, et la clarte s'etale elle aussi sur deux cases.
+- **ON ETALE SUR LES TEINTES VOISINES** (0,6 / 0,14 / 0,14) : deux photos de la meme
+  chemise tombent souvent de part et d'autre d'une frontiere de case.
+
+Mesures, avec un haut peu sature passe a l'ombre (gain 0,3) :
+
+| | meme haut a l'ombre | un autre haut a l'ombre |
+|---|---|---|
+| avant | **0,00** | 1,00 |
+| apres | **0,94** | 0,19 |
+
+Sur photos reelles : **0,98** a l'ombre, **0,81** sous lampe chaude, le voisin a **0,20**.

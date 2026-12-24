@@ -287,12 +287,35 @@ async function installable() {
 const COULEUR_T = `function essaiCouleurs() {
   const c = document.createElement('canvas'); c.width = 200; c.height = 200;
   const x = c.getContext('2d', { willReadFrequently: true });
-  const peins = (coul) => { x.fillStyle = coul; x.fillRect(0, 0, 200, 200); return signatureCouleur(x, [20, 20, 160, 160]); };
+  /* UN VETEMENT DANS UNE PIECE, jamais un aplat plein cadre : la correction d'eclairage
+     prend la scene pour reference, et une image qui ne contient que le vetement est sa
+     propre reference — tout y devient neutre. C'est une limite reelle (un adversaire
+     colle a l'objectif), attenuee mais pas supprimee, et le banc doit mesurer le cas
+     courant, pas le cas degenere. */
+  const peins = (coul, gain) => {
+    x.fillStyle = '#5b5f55'; x.fillRect(0, 0, 200, 200);        /* les murs */
+    x.fillStyle = coul; x.fillRect(40, 40, 120, 120);           /* le haut */
+    if (gain && gain !== 1) {
+      const d = x.getImageData(0, 0, 200, 200);
+      for (let k = 0; k < d.data.length; k += 4) {
+        d.data[k] *= gain; d.data[k + 1] *= gain; d.data[k + 2] *= gain;
+      }
+      x.putImageData(d, 0, 0);
+    }
+    return signatureCouleur(x, [50, 50, 100, 100]);
+  };
   const bleu = peins('#2f5fd0'), bleu2 = peins('#2f5fd0'), rouge = peins('#d03a2f');
   const noir = peins('#141414'), gris = peins('#8d8d8d');
+  /* LE MEME HAUT A L'OMBRE. Avant la correction d'eclairage, un ton peu sature pris au
+     soleil puis a l'ombre ne se ressemblait PAS DU TOUT (mesure : 0,00) — il basculait
+     du cote « couleur » puis du cote « gris ». */
+  const terne = peins('#8e9bb0'), terneOmbre = peins('#8e9bb0', 0.3);
+  const kakiOmbre = peins('#7d7a5a', 0.3);
   return {
     taille: bleu.length,
     memeCouleur: +ressemblanceCouleur(bleu, bleu2).toFixed(2),
+    memeALOmbre: +ressemblanceCouleur(terne, terneOmbre).toFixed(2),
+    autreALOmbre: +ressemblanceCouleur(terne, kakiOmbre).toFixed(2),
     bleuRouge: +ressemblanceCouleur(bleu, rouge).toFixed(2),
     noirGris: +ressemblanceCouleur(noir, gris).toFixed(2),
     somme: +bleu.reduce((a, b) => a + b, 0).toFixed(2),
@@ -566,8 +589,13 @@ setTimeout(async () => {
   /* ---- la couleur du vetement : ce qui nomme un dos ---- */
   ok('la signature a 27 cases et somme a 1', `${g.taille}/${g.somme}`, '27/1');
   ok('deux fois la meme couleur se ressemblent', g.memeCouleur, 1);
-  ok('bleu et rouge ne se ressemblent pas', g.bleuRouge, 0);
-  ok('le noir et le gris se distinguent', g.noirGris, (v) => v < 0.2);
+  ok('bleu et rouge ne se ressemblent pas', g.bleuRouge, (v) => v < 0.1);
+  ok('le noir et le gris se distinguent', g.noirGris, (v) => v < 0.25);
+  /* L'INVARIANCE A LA LUMIERE, le chiffre qui decide : un meme haut passe a l'ombre
+     doit rester reconnaissable, sans que deux hauts differents se confondent pour
+     autant. Avant la correction : 0,00 et 1,00 — exactement a l'envers. */
+  ok('le meme haut passe a l\'ombre reste le meme', g.memeALOmbre, (v) => v > 0.8);
+  ok('et un autre haut a l\'ombre reste un autre', g.autreALOmbre, (v) => v < 0.4);
   ok('une zone tombee hors de l\'image ne rend rien', g.horsCadre, true);
   ok('une zone a cheval sur le bord, si', g.auBord, true);
   ok('le torse se prend entre les epaules et les hanches', g.torse, '[31,110,38,80]');

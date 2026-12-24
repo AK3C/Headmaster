@@ -207,7 +207,43 @@ const coupe = (flux) => { if (flux) flux.getTracks().forEach((t) => t.stop()); }
 const TEINTES = 12, SATS = 2, GRIS = 3;
 const COUL_N = TEINTES * SATS + GRIS;
 
-function signatureCouleur(ctx, rect) {
+/* ============================== LA LUMIERE DE LA PIECE, MESUREE A PART ===
+ * Un pull rouge au soleil et le meme pull a l'ombre ne rendent pas les memes nombres :
+ * tout est multiplie par l'eclairage, et la teinte elle-meme derive si la lumiere est
+ * chaude ou froide. On mesure donc la lumiere AMBIANTE sur l'image entiere (la moyenne
+ * de la scene, dite « monde gris ») et on divise chaque pixel par elle. Ce qui reste,
+ * c'est la couleur du vetement RELATIVEMENT a sa scene — et ca, ca ne bouge plus quand
+ * on passe de l'ombre au soleil.
+ *
+ * La moyenne se prend sur TOUTE l'image, jamais sur le torse seul : un torse uni est sa
+ * propre moyenne, le normaliser par lui-meme rendrait du gris a tous les coups.
+ */
+function refLumiere(ctx) {
+  const c = ctx.canvas;
+  if (!c || !c.width || !c.height) return [1, 1, 1];
+  let px;
+  try { px = ctx.getImageData(0, 0, c.width, c.height).data; } catch { return [1, 1, 1]; }
+  let r = 0, v = 0, b = 0, n = 0;
+  const pas = Math.max(4, Math.round(Math.sqrt((c.width * c.height) / 4000))) * 4;
+  for (let i = 0; i < px.length; i += pas) { r += px[i]; v += px[i + 1]; b += px[i + 2]; n++; }
+  if (!n) return [1, 1, 1];
+  const moy = [r / n, v / n, b / n];
+  const gris = (moy[0] + moy[1] + moy[2]) / 3 || 1;
+  /* On ramene la moyenne a 1 : seules les PROPORTIONS entre canaux nous interessent,
+     pas le niveau general — sinon on effacerait aussi le clair et le sombre. Le niveau,
+     lui, est rendu a part : il sert de reference pour dire si un vetement est clair ou
+     sombre DANS SA SCENE. */
+  /* CORRECTION PARTIELLE (exposant < 1). A pleine force, une image qui ne contient QUE
+     le vetement — un adversaire colle a l'objectif — est sa propre reference : on la
+     ramene au gris et toutes les couleurs se valent (mesure : bleu et rouge a 1,00).
+     Aux trois quarts, l'eclairage est compense sans que la couleur s'efface. */
+  const FORCE = 0.75;
+  const prop = moy.map((x) => Math.pow(Math.max(0.25, Math.min(4, (x || gris) / gris)), FORCE));
+  prop.lum = Math.max(0.04, gris / 255);
+  return prop;
+}
+
+function signatureCouleur(ctx, rect, ref) {
   /* LA ZONE DOIT ETRE DANS L'IMAGE, et pas qu'un peu. Mesure du 24 decembre : en selfie
      serre, la zone calculee sous le menton commencait a y=638 sur un cadre de 640 — donc
      dehors. `getImageData` rendait deux pixels de bordure, et deux selfies pris devant
@@ -222,13 +258,16 @@ function signatureCouleur(ctx, rect) {
   if (demande > 0 && (l * h) / demande < 0.5) return null;   /* plus de moitie dehors */
   let px;
   try { px = ctx.getImageData(x, y, l, h).data; } catch { return null; }
+  const amb = ref || refLumiere(ctx);
   const bac = new Array(COUL_N).fill(0);
-  let n = 0;
+  let n = 0, somme = 0;
   const pas = Math.max(1, Math.round(Math.sqrt((l * h) / 1800)));   /* ~1800 pixels suffisent */
+  const vus = [];
   for (let j = 0; j < h; j += pas) {
     for (let i = 0; i < l; i += pas) {
       const k = (j * l + i) * 4;
-      const r = px[k] / 255, v = px[k + 1] / 255, b = px[k + 2] / 255;
+      /* chaque canal divise par la lumiere ambiante : c'est la correction d'eclairage */
+      const r = px[k] / 255 / amb[0], v = px[k + 1] / 255 / amb[1], b = px[k + 2] / 255 / amb[2];
       const max = Math.max(r, v, b), min = Math.min(r, v, b), d = max - min;
       let t = 0;
       if (d > 0.0001) {
@@ -238,15 +277,53 @@ function signatureCouleur(ctx, rect) {
         t /= 6;
       }
       const sat = max ? d / max : 0;
-      /* Le gris et le tres sombre n'ont pas de teinte fiable : les ranger par teinte
-         ferait danser un pull noir d'un bac a l'autre selon la lumiere. */
-      if (sat < 0.2 || max < 0.15) bac[TEINTES * SATS + Math.min(GRIS - 1, Math.floor(max * GRIS))]++;
-      else bac[Math.min(TEINTES - 1, Math.floor(t * TEINTES)) * SATS + (sat < 0.55 ? 0 : 1)]++;
+      vus.push([t, sat, max]);
+      somme += max;
       n++;
     }
   }
   if (n < 40) return null;
-  return bac.map((c) => +(c / n).toFixed(4));
+  /* LA CLARTE SE MESURE CONTRE LA SCENE, PAS CONTRE LE VETEMENT. Premiere version : la
+     moyenne de la ZONE — or un vetement uni est sa propre moyenne, tous ses pixels
+     valaient donc 1, et **toutes les couleurs peu saturees tombaient dans la meme
+     case**. Mesure : un gris-bleu et un kaki rendaient la meme signature (1,00). Contre
+     la moyenne de l'IMAGE, un pull sombre reste sombre et un pull clair reste clair —
+     y compris a l'ombre, puisque toute la scene s'assombrit avec lui. */
+  const moyClair = amb.lum || (somme / n) || 1;
+  for (const [t, sat, max] of vus) {
+    /* PAS DE BASCULE FRANCHE ENTRE « COULEUR » ET « GRIS ». Avec un seuil, un gris-bleu
+       photographie au soleil tombait du cote couleur et le MEME a l'ombre du cote gris —
+       zero ressemblance, mesure a l'appui. La cause n'est pas le reglage : dans les tons
+       sombres, les trois canaux se rapprochent (8 bits, l'arrondi mange les ecarts) et
+       la saturation chute mecaniquement. On repartit donc chaque pixel ENTRE les deux
+       selon sa saturation : a 0,19 il est couleur aux trois quarts, a 0,12 a moitie, et
+       deux photos du meme vetement restent voisines au lieu de s'opposer. */
+    const chroma = Math.max(0, Math.min(1, (sat - 0.05) / 0.2));
+    if (chroma < 1) {
+      /* la clarte, elle aussi, s'etale sur deux cases : la frontiere entre « sombre » et
+         « moyen » ne doit pas valoir une difference de personne */
+      const clair = max / moyClair;
+      const pos = Math.max(0, Math.min(GRIS - 1.001, (clair - 0.4) / 0.6));
+      const bas = Math.floor(pos), part = pos - bas;
+      bac[TEINTES * SATS + bas] += (1 - chroma) * (1 - part);
+      bac[TEINTES * SATS + Math.min(GRIS - 1, bas + 1)] += (1 - chroma) * part;
+    }
+    if (chroma > 0) {
+      /* ON ETALE SUR LES CASES VOISINES. Deux photos de la meme chemise tombent souvent
+         de part et d'autre d'une frontiere de case ; sans cet etalement, deux couleurs a
+         un degre l'une de l'autre ne se ressemblent pas du tout. */
+      const it = Math.min(TEINTES - 1, Math.floor(t * TEINTES));
+      const is = sat < 0.55 ? 0 : 1;
+      const g = (dt, ds, poids) => {
+        const tt = (it + dt + TEINTES) % TEINTES;
+        const ss = Math.max(0, Math.min(SATS - 1, is + ds));
+        bac[tt * SATS + ss] += chroma * poids;
+      };
+      g(0, 0, 0.6); g(-1, 0, 0.14); g(1, 0, 0.14); g(0, -1, 0.06); g(0, 1, 0.06);
+    }
+  }
+  const total = bac.reduce((a, b) => a + b, 0) || 1;
+  return bac.map((c) => +(c / total).toFixed(4));
 }
 
 /* Intersection d'histogrammes : 1 = les memes couleurs dans les memes proportions. */
