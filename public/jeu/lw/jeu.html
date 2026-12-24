@@ -207,7 +207,11 @@
   .gens li.r { border-left-color:var(--rouge) } .gens li.b { border-left-color:var(--bleu) }
   .gens .pret { margin-left:auto; color:var(--ok); font-size:12px; }
   .gens .pas { margin-left:auto; color:var(--ink2); font-size:12px; }
-  #apercu { position:relative; flex:1; min-height:200px; border-radius:16px; overflow:hidden; background:#000; margin-bottom:12px; }
+  /* Pas de `flex:1` : l'apercu prend le FORMAT de la camera (pose en JS) et la place
+     qu'il faut pour, dans la limite de l'ecran. Etire par la place disponible, il
+     rognait l'image de plus de moitie. */
+  #apercu { position:relative; width:100%; aspect-ratio:3/4; max-height:56vh; flex:0 1 auto;
+            border-radius:16px; overflow:hidden; background:#000; margin:0 auto 12px; }
   #apercu video { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; transform:scaleX(-1); }
   #cadreTete { position:absolute; left:50%; top:50%; width:58%; aspect-ratio:3/4; transform:translate(-50%,-50%);
                border:2px dashed #ffffff55; border-radius:50%; }

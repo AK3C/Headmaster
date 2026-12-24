@@ -165,12 +165,30 @@ const sonCharge = () => {
 
 /* ------------------------------------------------------------------------ la camera */
 async function camera(video, cote) {
+  /* La camera avant sert a cadrer UN VISAGE : on la demande en portrait, ce qui met
+     plus de pixels sur la tete. L'arriere sert au jeu, ou le champ compte plus. */
+  const taille = cote === 'user'
+    ? { width: { ideal: 720 }, height: { ideal: 960 } }
+    : { width: { ideal: 640 }, height: { ideal: 480 } };
   const flux = await navigator.mediaDevices.getUserMedia({
     audio: false,
-    video: { facingMode: cote, width: { ideal: 640 }, height: { ideal: 480 } },
+    video: Object.assign({ facingMode: cote }, taille),
   });
   video.srcObject = flux;
   await video.play();
+  /* L'APERCU PREND LE FORMAT DE CE QUE REND LA CAMERA. Il etait fige par la place
+     disponible — presque carre-portrait sur un telephone — pendant que la camera rendait
+     du paysage : `object-fit: cover` en rognait plus de la MOITIE en largeur, et l'on ne
+     voyait qu'un bout de la tete. Aucune constante ne pouvait regler ca, puisque chaque
+     telephone rend un format different : on le lit. */
+  if (video.id === 'vSelfie') {
+    const pose = () => {
+      if (!video.videoWidth) return;
+      $('#apercu').style.aspectRatio = `${video.videoWidth} / ${video.videoHeight}`;
+    };
+    pose();
+    video.addEventListener('loadedmetadata', pose, { once: true });
+  }
   return flux;
 }
 const coupe = (flux) => { if (flux) flux.getTracks().forEach((t) => t.stop()); };
@@ -809,6 +827,12 @@ $('#bPrise').onclick = async () => {
   const V = $('#vSelfie');
   $('#bPrise').disabled = true;
   $('#errVisage').textContent = '';
+  /* UN SEUL `detect` A LA FOIS. Le guidage tourne toutes les 120 ms ; appuyer pile
+     pendant qu'il travaille lancait une SECONDE detection sur le meme moteur, et human
+     n'est pas reentrant — la prise echouait sur « tete non vue », ou le bouton ne
+     faisait rien. On attend son tour, puis on prend le verrou. */
+  for (let k = 0; occupe && k < 60; k++) await new Promise((r) => setTimeout(r, 25));
+  occupe = true;
   try {
     const c = document.createElement('canvas');
     c.width = V.videoWidth; c.height = V.videoHeight;
@@ -840,6 +864,7 @@ $('#bPrise').onclick = async () => {
       rejoinsLaPartie(VUE);
     }
   } catch (e) { $('#errVisage').textContent = e.message; }
+  occupe = false;
   $('#bPrise').disabled = false;
 };
 
