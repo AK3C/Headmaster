@@ -876,6 +876,14 @@ class Agent {
     // qu'un tour aboutit : c'est le garde-fou contre la boucle (voir `reprendre`).
     this.reprises = Number(cfg.reprises) || 0;
     this.events = [];               // ring memoire pour le snapshot
+    /* L'HEURE DE LA DERNIERE CONSIGNE, tenue a jour plutot que recalculee.
+     * Le telephone en a besoin pour TRIER ses cartes (il n'affiche que les agents
+     * recents), et il ne peut pas la deduire : l'instantane ne porte que les
+     * conversations vivantes, et il est plafonne — a quarante agents, l'historique
+     * rejoue ne suffit plus a dire qui a servi en dernier. Le serveur, lui, la sait.
+     * Elle est posee par `emit` et relue du journal par `loadHistory` : rien a
+     * persister dans `state.json`, le journal fait deja foi. */
+    this.lastPromptAt = null;
     this.logFile = path.join(RUNS_DIR, this.id, 'events.jsonl');
     fs.mkdirSync(path.dirname(this.logFile), { recursive: true });
     this.loadHistory();
@@ -909,6 +917,12 @@ class Agent {
         if (ev.seq > this.seq) this.seq = ev.seq;
       } catch {}
     }
+    // La derniere consigne du journal : on remonte a rebours et on s'arrete au premier
+    // `prompt` trouve. C'est ce qui donne au telephone l'ordre de ses cartes des la
+    // premiere connexion, sans attendre qu'un agent reparle.
+    for (let i = this.events.length - 1; i >= 0; i--) {
+      if (this.events[i].kind === 'prompt') { this.lastPromptAt = this.events[i].ts; break; }
+    }
     // Une reprise de plus ne s'ecrit que s'il s'est passe quelque chose depuis la
     // derniere : dix relances de suite posaient dix lignes identiques dans le flux.
     const dernier = this.events[this.events.length - 1];
@@ -930,6 +944,7 @@ class Agent {
       queued: this.queue.length, turns: this.turns, costUsd: this.costUsd,
       turnStartedAt: this.turnStartedAt, lastError: this.lastError,
       toolAt: this.toolAt, lastMs: this.lastMs, awaitingSince: this.awaitingSince,
+      lastPromptAt: this.lastPromptAt,
       running: !!this.proc,
     };
   }
@@ -942,6 +957,7 @@ class Agent {
       data = { ...data, text: this.noteTitre(data.text) };
     }
     const ev = { seq: ++this.seq, ts: nowIso(), agent: this.id, agentName: this.name, kind, ...data };
+    if (kind === 'prompt') this.lastPromptAt = ev.ts;
     this.events.push(ev);
     if (this.events.length > EVENT_RING) this.events.shift();
     fs.appendFile(this.logFile, JSON.stringify(ev) + '\n', () => {});

@@ -2486,6 +2486,28 @@ const REDUCED = (() => {
   try { return window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch { return false; }
 })();
 
+/* ================================================== EST-ON SUR UN TELEPHONE ? ===
+ *
+ * LE PALIER DE 900 PX N'EST PAS CELUI DU TELEPHONE, et c'est le piege de toute cette
+ * page : un iPad en portrait fait 820 px de large et tombe dedans. Tout ce qui ne doit
+ * valoir QUE sur un telephone — le clavier du systeme, la liste d'agents reduite aux
+ * recents — se decide donc ici, a 540 px : un iPhone fait 375 a 430, un iPad jamais
+ * moins de 744.
+ *
+ * Elle se RELIT a chaque appel (pas de constante figee au chargement) : une rotation,
+ * ou l'app rouverte dans une fenetre etroite sur l'ordinateur, doivent changer d'avis
+ * sans recharger la page.
+ */
+const TEL_MAX = 540;
+function estTel() {
+  try {
+    if (window.matchMedia) return window.matchMedia('(max-width:' + TEL_MAX + 'px)').matches;
+  } catch (e) {}
+  // faux DOM des bancs, ou navigateur sans matchMedia : on se rabat sur la largeur
+  const w = (window.innerWidth || 0);
+  return w > 0 && w <= TEL_MAX;
+}
+
 const sideOf = (id) => (RIGHT.has(id) ? 1 : 0);
 // La scission tient aux agents qu'on VOIT : un espace dont personne n'a ete pousse a
 // droite s'affiche d'un seul tenant, meme si un agent d'un autre espace, lui, est a droite.
@@ -6191,6 +6213,33 @@ let CLAV_VRAI = false;
 let CLAV_MAJ = false;     // majuscules ?
 let CLAV_PAGE = 'abc';    // lettres, ou symboles
 
+/* ------------------------------------------ LE TELEPHONE GARDE CELUI D'APPLE ---
+ *
+ * Nos touches ont ete ecrites pour l'iPad, et c'est la qu'elles gagnent : l'ecran est
+ * assez grand pour que 248 px de touches ne mangent rien, et le Pencil en main ne fait
+ * pas toujours monter celui du systeme. Sur un telephone, le calcul s'inverse — elles
+ * prennent un tiers de l'ecran et, surtout, elles n'ont RIEN de ce qu'on a au doigt
+ * depuis dix ans : la dictee, la correction, les accents par appui long, le glisse, le
+ * presse-papier, les emoji. Antoine, 24 decembre 2026 : « utilise le clavier de base
+ * Apple plutot que le notre sur telephone ».
+ *
+ * CE QUI BLOQUE CELUI DU SYSTEME, C'EST `inputmode="none"`, ecrit en dur dans le
+ * markup. On ne le laisse donc plus en dur : `clavModeChamp` le pose selon l'ecran, et
+ * le bouton ⌨ reste la pour reprendre les notres si besoin — sur un telephone aussi.
+ *
+ * Ce qu'on perd en echange : celui d'iOS monte PAR-DESSUS la conversation, ce que les
+ * notres evitaient. La machinerie qui recale l'app sur la partie visible
+ * (`visualViewport`, plus bas) a ete ecrite exactement pour ca et tourne deja.
+ */
+function clavSysDefaut() { return estTel(); }
+
+/** Quel clavier le champ demande : le NOTRE (`none`, celui d'iOS ne monte pas), ou
+ *  celui du systeme (`text`). Un seul endroit l'ecrit. */
+function clavModeChamp(nous) {
+  if (!txt || !txt.setAttribute) return;
+  txt.setAttribute('inputmode', nous ? 'none' : 'text');
+}
+
 /**
  * CE QU'UNE TOUCHE FAIT DU TEXTE — la regle, et rien d'autre.
  *
@@ -6298,6 +6347,10 @@ function clavMontre(on) {
       if (CLAV_ON) z.removeAttribute('inert'); else z.setAttribute('inert', '');
     }
   }
+  // REPLIER SUR UN TELEPHONE REND LA MAIN A CELUI D'APPLE. Sans cette ligne, le champ
+  // garderait `inputmode="none"` apres un aller-retour par le bouton ⌨ : plus aucun
+  // clavier ne monterait, et il n'y aurait plus moyen d'ecrire une consigne.
+  if (!CLAV_ON && clavSysDefaut()) clavModeChamp(false);
 }
 
 /**
@@ -6368,10 +6421,18 @@ function clavTape(k) {
 function clavBascule() {
   if (CLAV_ON) return clavMontre(false);
   CLAV_VRAI = false;
+  /* DEUX CLAVIERS A LA FOIS, C'EST CE QU'IL FAUT EVITER. Sur un telephone, celui du
+     systeme est deja monte quand on tape ⌨ : on repasse le champ en `none` et on le
+     DEFOCALISE — c'est le seul geste qui le fasse redescendre —, puis on rend le
+     curseur une fois les notres en place. */
+  const sys = clavSysDefaut();
+  clavModeChamp(true);
+  if (sys && txt) { try { txt.blur(); } catch (e) {} }
   clavMontre(true);
   // le curseur va dans le champ : nos touches y ecrivent a la position du curseur, et
   // un champ jamais focalise les prendrait toutes au tout debut du texte.
-  if (txt && !txt.disabled) { try { txt.focus(); } catch (e) {} }
+  const rends = () => { if (txt && !txt.disabled) { try { txt.focus(); } catch (e) {} } };
+  if (sys && typeof setTimeout === 'function') setTimeout(rends, 60); else rends();
 }
 
 /* ------------------------------------------- TENIR UNE TOUCHE LA REPETE ---
@@ -6436,6 +6497,21 @@ function clavTient(k) {
   if (b) b.onclick = clavBascule;
 }
 
+/* QUI DEMANDE QUOI, DES LE CHARGEMENT. Le markup porte `inputmode="none"` (l'iPad, le
+   cas le plus courant) ; sur un telephone on le defait tout de suite, et on repose la
+   question a la rotation — une app rouverte dans une fenetre etroite sur l'ordinateur
+   doit pouvoir changer d'avis sans recharger. Nos touches ouvertes, on ne touche a
+   rien : elles ont demande `none` et elles le gardent. */
+function clavAccorde() {
+  if (CLAV_ON) return;
+  clavModeChamp(!clavSysDefaut());
+}
+clavAccorde();
+if (window.addEventListener) {
+  window.addEventListener('resize', clavAccorde);
+  window.addEventListener('orientationchange', () => setTimeout(clavAccorde, 300));
+}
+
 {
   const z = $('#clav');
   if (z && z.addEventListener) {
@@ -6464,7 +6540,9 @@ function clavTient(k) {
     // ... sauf si un vrai clavier s'est manifeste : il a la main, nos touches ne
     // feraient que retrecir la conversation pour rien.
     txt.addEventListener('pointerdown', () => {
-      if (!txt.disabled && !CLAV_VRAI) clavMontre(true);
+      // sur un telephone c'est celui d'Apple qui monte : nos touches ne s'ouvrent plus
+      // qu'a la demande, par le bouton ⌨
+      if (!txt.disabled && !CLAV_VRAI && !clavSysDefaut()) clavMontre(true);
     });
     // ... et elle se replie avec le curseur : le clavier appartient au champ qui l'a
     // demande. La console qui prend le clavier desactive ce champ, donc le replie aussi.
@@ -8655,6 +8733,65 @@ function fresh(a) {
   return !!t && Date.now() - t < FRESH_MS;
 }
 
+/* ====================================== LA LISTE D'AGENTS D'UN TELEPHONE ====
+ *
+ * Mesure du 24 decembre 2026 : 41 agents dans 21 projets, dont DOUZE avaient servi
+ * dans la journee — les vingt-neuf autres dormaient de neuf a cent un jours. La colonne
+ * les dessinait tous, en-tetes de projet compris, dans 92 px de large : il fallait
+ * faire defiler une liste de morts pour retrouver celui a qui l'on parlait il y a dix
+ * minutes. Sur un ordinateur la colonne fait 232 px et le defaut ne se voit pas ; sur
+ * un telephone, c'est l'app entiere qui devient inutilisable.
+ *
+ * Trois decisions :
+ *
+ *   — LE PLUS RECENT EN TETE, et pas de sections. La couleur du projet passe sur la
+ *     carte (le point en haut a gauche) : elle disait deja tout ce que l'en-tete
+ *     repetait, et un en-tete coute la hauteur d'une carte ;
+ *   — VINGT-QUATRE HEURES, pas quatre. `fresh` sert a decider ce que le SERVEUR envoie
+ *     (voir `estFrais`) ; ici il s'agit de ce qu'on retrouve en rouvrant l'app le
+ *     lendemain matin, et une nuit ne doit pas vider la liste ;
+ *   — UN PLANCHER DE SIX. Une liste vide au reveil n'apprend rien et laisse l'ecran
+ *     sans une seule porte d'entree : on garde toujours les six derniers, meme vieux.
+ *
+ * Le reste n'est pas cache, il est REPLIE : la ligne « + N plus anciens » les rend.
+ */
+const TEL_RECENT_MS = 24 * 3600 * 1000;
+const TEL_MIN = 6;
+let TEL_TOUT = false;        // la liste est-elle depliee ? (jamais memorisee : on replie en rouvrant)
+
+/**
+ * Quand cet agent a-t-il servi pour la derniere fois ? Le serveur le dit
+ * (`lastPromptAt`, tenu a jour par `emit` et relu du journal au demarrage) ; l'heure
+ * lue dans le flux de la session en cours ne sert que de secours, l'instantane ne
+ * portant que les conversations vivantes.
+ */
+function derniereFois(a) {
+  if (!a) return 0;
+  const t = a.lastPromptAt ? Date.parse(a.lastPromptAt) : 0;
+  const u = (typeof LASTPROMPT !== 'undefined' && LASTPROMPT.get) ? (LASTPROMPT.get(a.id) || 0) : 0;
+  return Math.max(t || 0, u || 0);
+}
+
+/**
+ * Qui s'affiche, et combien restent dessous. Fonction PURE declaree au premier niveau :
+ * c'est la seule facon de la verifier sans navigateur.
+ */
+function telListe(list, maintenant, tout) {
+  const now = maintenant || Date.now();
+  const arr = (list || []).filter(Boolean).slice();
+  // ce qui attend un accord passe devant ce qui tourne, qui passe devant le reste :
+  // un agent bloque est precisement celui qu'on ne doit pas avoir a chercher
+  const rang = (a) => (a.awaiting ? 2 : (a.status === 'busy' || a.queued) ? 1 : 0);
+  arr.sort((x, y) => (rang(y) - rang(x)) || (derniereFois(y) - derniereFois(x)));
+  if (tout) return { montres: arr, caches: 0 };
+  const montres = [];
+  for (const a of arr) {
+    const chaud = rang(a) > 0 || a.id === CURRENT;
+    if (chaud || now - derniereFois(a) < TEL_RECENT_MS || montres.length < TEL_MIN) montres.push(a);
+  }
+  return { montres, caches: arr.length - montres.length };
+}
+
 /**
  * Traduit un appel d'outil en etape lisible : un verbe, une cible, une icone.
  * `summary` vient du serveur (`toolSummary`) — c'est deja l'argument utile.
@@ -8786,7 +8923,10 @@ function agentCard(a) {
   el.title = (a.pokemonName || a.name) + ' — ' + stateLabel(a);
   const suite = a.queued ? ` &middot; ${a.queued} en file`
     : (a.turns ? ` &middot; tour ${a.turns}` : '');
-  el.innerHTML = `<span class="ring" style="--p:${r.p};--rc:${r.c}"></span>`
+  // Le point du projet. Il ne se voit que sur un telephone, ou la liste est a plat et
+  // n'a plus d'en-tete de section pour dire a qui appartient l'agent.
+  el.innerHTML = `<span class="pj" style="${dotStyle(a.cwd)}"></span>`
+    + `<span class="ring" style="--p:${r.p};--rc:${r.c}"></span>`
     + `<div class="tx"><div class="nm">${esc(a.pokemonName || a.name)}</div>`
     + `<div class="sum">${esc(summaryOf(a.id))}</div>`
     + `<div class="st"><em>${esc(stateLabel(a))}</em>${a.awaiting ? '' : suite}</div></div>`
@@ -8893,6 +9033,30 @@ function renderOthers() {
   const vu = box.scrollTop || OTHERS_REPRISE || 0;
   box.innerHTML = '';
   const ids = orderedIds();
+  /* SUR UN TELEPHONE, LA LISTE EST A PLAT ET NE GARDE QUE LES RECENTS (voir
+     `telListe`). Rien d'autre ne change : ce sont les memes cartes, le meme `select`,
+     le meme defilement memorise — seuls l'ordre et le nombre different. */
+  if (estTel()) {
+    const r = telListe(ids.map((id) => AGENTS.find((x) => x.id === id)), Date.now(), TEL_TOUT);
+    for (const a of r.montres) box.appendChild(agentCard(a));
+    if (r.caches || TEL_TOUT) {
+      const plus = document.createElement('div');
+      plus.className = 'telplus';
+      plus.textContent = TEL_TOUT ? 'replier' : '+ ' + r.caches + ' plus anciens';
+      plus.onclick = () => { TEL_TOUT = !TEL_TOUT; renderOthers(); };
+      box.appendChild(plus);
+    }
+    if (vu) { try { box.scrollTop = vu; if (OTHERS_REPRISE && box.scrollTop > 0) OTHERS_REPRISE = 0; } catch (e) {} }
+    const ouvert = box.querySelector('.acard.on');
+    if (CURRENT !== OTHERS_VU) {
+      OTHERS_VU = CURRENT;
+      if (ouvert && ouvert.scrollIntoView) {
+        try { ouvert.scrollIntoView({ block: 'nearest', inline: 'nearest' }); } catch (e) {}
+      }
+    }
+    renderPrompt();
+    return;
+  }
   for (const g of wsGroups()) {
     const mine = ids.map((id) => AGENTS.find((x) => x.id === id))
       .filter((a) => a && wsKey(a) === g.key);
