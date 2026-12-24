@@ -42,33 +42,28 @@ Reels et Shorts avant de dessiner la page. DM, stories et abonnements restent la
 </ol>
 
 <h2><span class="p" style="background:var(--ig)"></span>Instagram</h2>
-<pre id="ig"><span class="c">! tout lien qui mene aux reels : onglet de la barre du bas,
-! onglet d'un profil (/pseudo/reels/), suggestions. Le chemin est cherche
-! N'IMPORTE OU dans l'adresse : Instagram y accroche des parametres
-! (/reels/?next=…) qu'une egalite stricte rate.</span>
-instagram.com##a[href*="/reels"]
-<span class="c">! les reels pris un par un (grilles, explore, fil)</span>
-instagram.com##a[href*="/reel/"]
-<span class="c">! l'icone elle-meme, pour ce que les liens n'attrapent pas</span>
-instagram.com##svg[aria-label="Reels"]</pre>
+<pre id="ig"><span class="c">! tout lien qui contient reel (onglet, profil, vignette)</span>
+instagram.com##a[href*="reel"]
+<span class="c">! et tout element etiquete Reels, quelle que soit la langue :
+! c'est l'etiquette qui porte le mot, le lien peut ne pas exister</span>
+instagram.com##[aria-label*="eels"]</pre>
 <div class="bar"><button data-c="ig">Copier Instagram</button></div>
 
 <h2><span class="p" style="background:var(--yt)"></span>YouTube</h2>
-<pre id="yt"><span class="c">! onglet Shorts (barre du bas, menu lateral, mini-menu)</span>
+<pre id="yt"><span class="c">! l'onglet Shorts et tout lien qui y mene</span>
 youtube.com##a[href="/shorts"]
-youtube.com##a[title="Shorts"]
+youtube.com##a[href*="/shorts/"]
+<span class="c">! les elements etiquetes Shorts (barre du bas, menu, en-tete de rayon)</span>
 youtube.com##[aria-label="Shorts"]
-<span class="c">! les rayons de Shorts : accueil, recherche, chaine</span>
+youtube.com##[title="Shorts"]
+youtube.com##[is-shorts]
+<span class="c">! les rayons et vignettes, par leur nom de balise</span>
 youtube.com##ytm-reel-shelf-renderer
 youtube.com##ytd-reel-shelf-renderer
-youtube.com##ytd-rich-shelf-renderer[is-shorts]
-youtube.com##grid-shelf-view-model
-<span class="c">! les vignettes de Shorts isolees, et le lecteur vertical</span>
 youtube.com##ytm-shorts-lockup-view-model
 youtube.com##ytm-shorts-lockup-view-model-v2
 youtube.com##ytd-reel-video-renderer
-<span class="c">! plus aucun lien n'y mene</span>
-youtube.com##a[href^="/shorts/"]</pre>
+youtube.com##grid-shelf-view-model</pre>
 <div class="bar"><button data-c="yt">Copier YouTube</button>
 <button class="ghost" data-c="tout">Tout copier</button></div>
 
