@@ -42,12 +42,15 @@ Reels et Shorts avant de dessiner la page. DM, stories et abonnements restent la
 </ol>
 
 <h2><span class="p" style="background:var(--ig)"></span>Instagram</h2>
-<pre id="ig"><span class="c">! onglet Reels de la barre du bas (et du rail)</span>
-instagram.com##a[href="/reels/"]
-<span class="c">! onglet Reels d'un profil (/pseudo/reels/)</span>
-instagram.com##a[href$="/reels/"]
-<span class="c">! vignettes de reels dans explore, grilles et suggestions</span>
-instagram.com##a[href^="/reel/"]</pre>
+<pre id="ig"><span class="c">! tout lien qui mene aux reels : onglet de la barre du bas,
+! onglet d'un profil (/pseudo/reels/), suggestions. Le chemin est cherche
+! N'IMPORTE OU dans l'adresse : Instagram y accroche des parametres
+! (/reels/?next=…) qu'une egalite stricte rate.</span>
+instagram.com##a[href*="/reels"]
+<span class="c">! les reels pris un par un (grilles, explore, fil)</span>
+instagram.com##a[href*="/reel/"]
+<span class="c">! l'icone elle-meme, pour ce que les liens n'attrapent pas</span>
+instagram.com##svg[aria-label="Reels"]</pre>
 <div class="bar"><button data-c="ig">Copier Instagram</button></div>
 
 <h2><span class="p" style="background:var(--yt)"></span>YouTube</h2>
