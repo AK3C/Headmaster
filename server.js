@@ -8888,6 +8888,13 @@ async function handle(req, res, url) {
   // L'ARC — le selecteur d'univers au pouce, partage par les trois pages. Servi avant
   // le controle du token comme les pages qui le chargent : il ne fait que dessiner, et
   // la bascule qu'il declenche reste dans le navigateur.
+  // LA FICHE « SANS SHORTS » — les regles d'affichage a coller dans le bloqueur de
+  // contenu du telephone, avec un bouton par reseau. Page de lecture seule, servie
+  // comme les autres avant le controle du token : elle ne touche a rien.
+  if (req.method === 'GET' && (p === '/social' || p === '/social.html')) {
+    return envoieStatique(req, res, path.join(SKILL_DIR, 'public', 'social.html'),
+      'text/html; charset=utf-8');
+  }
   if (req.method === 'GET' && p === '/apps.js') {
     return envoieStatique(req, res, path.join(SKILL_DIR, 'public', 'apps.js'),
       'text/javascript; charset=utf-8');

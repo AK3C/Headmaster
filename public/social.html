@@ -1,0 +1,92 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Insta & YouTube sans Shorts</title>
+<style>
+  :root{ --bg:#0d1117; --pan:#161c23; --ink:#e8edf3; --ink2:#8b98a5;
+         --ig:#d6336c; --yt:#ff4d4d; --ok:#3fb950; }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  body{margin:0;padding:18px 16px 60px;background:var(--bg);color:var(--ink);
+       font:15px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif}
+  h1{font-size:21px;margin:0 0 4px}
+  .sub{color:var(--ink2);font-size:13px;margin:0 0 22px}
+  h2{font-size:15px;margin:26px 0 8px;display:flex;align-items:center;gap:8px}
+  h2 .p{width:9px;height:9px;border-radius:50%;flex:0 0 auto}
+  ol{margin:0 0 18px;padding-left:20px;color:var(--ink2);font-size:14px}
+  ol b{color:var(--ink);font-weight:600}
+  pre{background:var(--pan);border:1px solid #232c36;border-radius:10px;
+      padding:12px;overflow:auto;font:12px/1.55 ui-monospace,Menlo,monospace;
+      color:var(--ink);margin:0}
+  pre .c{color:var(--ink2)}
+  .bar{display:flex;gap:8px;margin:10px 0 0}
+  button{flex:1;height:44px;border:0;border-radius:10px;background:#1f6feb;color:#fff;
+         font:600 14px/1 inherit;letter-spacing:.2px}
+  button.ghost{background:var(--pan);color:var(--ink);border:1px solid #232c36}
+  button.ok{background:var(--ok)}
+  .note{color:var(--ink2);font-size:13px;margin:14px 0 0;border-left:2px solid #232c36;
+        padding-left:10px}
+</style>
+
+<h1>Insta &amp; YouTube sans Shorts</h1>
+<p class="sub">Des regles d'affichage posees dans un bloqueur de contenu : Safari masque
+Reels et Shorts avant de dessiner la page. DM, stories et abonnements restent la.</p>
+
+<ol>
+  <li>Installe <b>AdGuard</b> (gratuit, App Store) — les <i>regles utilisateur</i> et le
+      blocage d'element y sont dans la version libre.</li>
+  <li>Reglages iPhone &gt; Apps &gt; Safari &gt; <b>Extensions</b> : active AdGuard.</li>
+  <li>Dans AdGuard : <b>Protection &gt; Regles utilisateur &gt; Ajouter</b>, puis colle
+      le bloc ci-dessous.</li>
+  <li>Ouvre <b>instagram.com</b> et <b>m.youtube.com</b> dans Safari, Partager &gt;
+      <b>Sur l'ecran d'accueil</b> : une icone chacun.</li>
+</ol>
+
+<h2><span class="p" style="background:var(--ig)"></span>Instagram</h2>
+<pre id="ig"><span class="c">! onglet Reels de la barre du bas (et du rail)</span>
+instagram.com##a[href="/reels/"]
+<span class="c">! onglet Reels d'un profil (/pseudo/reels/)</span>
+instagram.com##a[href$="/reels/"]
+<span class="c">! vignettes de reels dans explore, grilles et suggestions</span>
+instagram.com##a[href^="/reel/"]</pre>
+<div class="bar"><button data-c="ig">Copier Instagram</button></div>
+
+<h2><span class="p" style="background:var(--yt)"></span>YouTube</h2>
+<pre id="yt"><span class="c">! onglet Shorts (barre du bas, menu lateral, mini-menu)</span>
+youtube.com##a[href="/shorts"]
+youtube.com##a[title="Shorts"]
+youtube.com##[aria-label="Shorts"]
+<span class="c">! les rayons de Shorts : accueil, recherche, chaine</span>
+youtube.com##ytm-reel-shelf-renderer
+youtube.com##ytd-reel-shelf-renderer
+youtube.com##ytd-rich-shelf-renderer[is-shorts]
+youtube.com##grid-shelf-view-model
+<span class="c">! les vignettes de Shorts isolees, et le lecteur vertical</span>
+youtube.com##ytm-shorts-lockup-view-model
+youtube.com##ytm-shorts-lockup-view-model-v2
+youtube.com##ytd-reel-video-renderer
+<span class="c">! plus aucun lien n'y mene</span>
+youtube.com##a[href^="/shorts/"]</pre>
+<div class="bar"><button data-c="yt">Copier YouTube</button>
+<button class="ghost" data-c="tout">Tout copier</button></div>
+
+<p class="note">Si un rayon de Shorts revient (YouTube renomme ses balises), appuie
+longuement dessus dans AdGuard &gt; <b>Bloquer l'element</b> : il ajoute la regle tout
+seul, et tu me l'envoies pour que je la range ici.</p>
+<p class="note">Les <b>extensions JavaScript</b> ne tournent pas dans une appli posee sur
+l'ecran d'accueil ; ces regles-la ne sont pas du JavaScript, c'est Safari qui les
+applique. Si l'icone laisse quand meme passer un Short, ouvre le site dans Safari.</p>
+
+<script>
+  var SRC = { ig: 'ig', yt: 'yt' };
+  function texte(id){ return document.getElementById(id).innerText.trim(); }
+  document.querySelectorAll('button').forEach(function (b) {
+    b.onclick = function () {
+      var k = b.dataset.c;
+      var t = k === 'tout' ? texte('ig') + '\n' + texte('yt') : texte(SRC[k]);
+      navigator.clipboard.writeText(t).then(function () {
+        var old = b.textContent; b.textContent = 'copie ✓'; b.classList.add('ok');
+        setTimeout(function () { b.textContent = old; b.classList.remove('ok'); }, 1400);
+      });
+    };
+  });
+</script>
