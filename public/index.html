@@ -1369,6 +1369,15 @@
     #v2.vids,#v2.vids.solo,#v2.vids.noedit{grid-template-columns:86px minmax(0,0fr) minmax(0,1fr)}
     #agentsCol{width:auto}
 
+    /* LE TEXTE DEBORDAIT LA CARTE, PAR LA GAUCHE. En colonne, `flex:1` sur `.tx`
+       regle la HAUTEUR : sa largeur reste celle de son contenu, et les trois mots du
+       resume — qui n'ont pas de `max-width`, contrairement au nom — etiraient la boite
+       au-dela des 86 px. Le texte sortait alors de part et d'autre, tronque du mauvais
+       cote (« dactyl », « eelix »). On borne la boite, pas chaque ligne : les deux
+       coupures vivent deja dedans. */
+    .acard .tx{width:100%;max-width:100%;min-width:0}
+    .acard .nm,.acard .sum{max-width:100%}
+
     /* Le point du projet, en haut a gauche de la carte : la liste est a plat (voir
        `telListe`), c'est lui qui dit a qui appartient l'agent. */
     .acard{padding-top:12px}
