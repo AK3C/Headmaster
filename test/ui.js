@@ -3688,5 +3688,22 @@ setTimeout(() => {
     ctx.arcPlancher(844) === 844 ? 'OK' : 'KO');
   byId.composer._rect = null;
 
+  /* L'AGENT DU CARNET N'EST PAS DANS L'APP AGENTS (24 decembre 2026). Il appartient a
+     l'univers CARNETS — on lui parle au stylet, en entourant un passage — et sa section
+     coutait une ligne d'en-tete plus une carte pour un agent qu'on n'ouvre jamais de ce
+     cote. Les deux colonnes sont concernees, celle du telephone comme l'autre. */
+  /* La reconnaissance tient a l'espace de l'agent, et l'espace du carnet est un
+     sentinelle (`carnets:`) que `wsKeyDe` rend pour le dossier des notes comme pour
+     tout projet marque `cache`. C'est CETTE comparaison qui est verifiable ici — le
+     dossier des notes arrive du serveur dans un `let`, que le harnais ne peut pas
+     poser. Le reste s'est verifie dans un vrai navigateur : `wsGroups()` ne rend plus
+     aucune section `carnets:` alors que le tuteur, lui, a bien cet espace. */
+  console.log('88p. l espace du carnet est reconnu, un dossier de projet non :',
+    ctx.estCarnetWs('carnets:') === true
+      && ctx.estCarnetWs('/home/ubuntu/pd-cloud') === false
+      && ctx.estCarnetWs('') === false ? 'OK' : 'KO');
+  console.log('88q. ... et un agent y est rattache par son espace, pas par son nom :',
+    ctx.estAgentCarnet({ id: 'x', cwd: '/home/ubuntu/pd-cloud' }) === false ? 'OK' : 'KO');
+
   ctx.window.innerWidth = large; ctx.window.innerHeight = haut;
 }, 11500);

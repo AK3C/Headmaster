@@ -4295,6 +4295,13 @@ async function refreshAgents() {
       NOTES_DIR = st.defaults.notes;
       try { localStorage.setItem('pd_notesdir', NOTES_DIR); } catch {}
       renderWs();                 // la vignette en double, s'il y en avait une, disparait
+      /* ET LA COLONNE DES AGENTS AVEC ELLE. Tant que ce dossier n'est pas connu, le
+         carnet est un projet comme un autre : sa section et le tuteur s'affichent
+         (`estAgentCarnet` ne peut pas encore le reconnaitre). Le dossier est garde dans
+         `localStorage`, donc cela ne se voit qu'au tout premier chargement d'un
+         appareil — mais la, faute de ce rendu, la section restait a l'ecran jusqu'au
+         prochain evenement d'agent. */
+      renderOthers();
     }
     // le serveur fait foi sur l'etat du push : la cloche le reflete
     if (st.ntfy && st.ntfy.enabled !== BELL) {
@@ -8972,10 +8979,32 @@ function elapsedOf(a) {
  * agent lance sur un dossier retire de la liste) viennent ensuite : ils ont des
  * agents, les cacher les rendrait injoignables.
  */
+/**
+ * L'AGENT DU CARNET NE SE MONTRE PAS DANS L'APP AGENTS (24 decembre 2026).
+ *
+ * Antoine : « il ne faut pas voir l'agent carnets/tuteur dans l'app, c'est un agent
+ * reserve au carnet ». Il appartient a l'univers CARNETS — on lui parle en entourant un
+ * passage au stylet, pas en tapant une consigne dans une colonne —, et il n'y a rien a
+ * en faire ici : sa section occupait une ligne d'en-tete plus une carte pour un agent
+ * qu'on n'ouvre jamais de ce cote. Le reconnaitre tient a un seul point : son espace
+ * est `WS_NOTES`, que `wsKeyDe` rend deja pour le dossier des notes comme pour tout
+ * projet marque `cache`.
+ *
+ * Il n'est pas « cache » au sens ou l'on perdrait quelque chose : il tourne, il repond,
+ * et la vignette CARNETS (touche `n`) y mene comme avant. C'est la LISTE de l'app
+ * agents qui n'a pas a le porter.
+ */
+/** La regle, isolee pour etre verifiable sans navigateur : les `const` du script ne
+ *  sont pas atteignables depuis le harnais des bancs, les fonctions declarees si. */
+function estCarnetWs(k) { return k === WS_NOTES; }
+function estAgentCarnet(a) { return estCarnetWs(wsKey(a)); }
+
 function wsGroups() {
   const out = [];
   const vus = new Set();
   const pousse = (key, cwd, nom) => {
+    // la section CARNETS n'existe pas dans cette colonne — voir `estAgentCarnet`
+    if (estCarnetWs(key)) return;
     if (vus.has(key)) return;
     vus.add(key);
     out.push({
@@ -9132,7 +9161,8 @@ function renderOthers() {
      `telListe`). Rien d'autre ne change : ce sont les memes cartes, le meme `select`,
      le meme defilement memorise — seuls l'ordre et le nombre different. */
   if (estTel()) {
-    const r = telListe(ids.map((id) => AGENTS.find((x) => x.id === id)), Date.now(), TEL_TOUT);
+    const r = telListe(ids.map((id) => AGENTS.find((x) => x.id === id))
+      .filter((a) => a && !estAgentCarnet(a)), Date.now(), TEL_TOUT);
     for (const a of r.montres) box.appendChild(agentCard(a));
     if (r.caches || TEL_TOUT) {
       const plus = document.createElement('div');
