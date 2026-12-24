@@ -69,6 +69,22 @@ youtube.com##a[href^="/shorts/"]</pre>
 <div class="bar"><button data-c="yt">Copier YouTube</button>
 <button class="ghost" data-c="tout">Tout copier</button></div>
 
+<h2><span class="p" style="background:#d29922"></span>Rien n'a change ?</h2>
+<ol>
+  <li><b>Reglages &gt; Apps &gt; Safari &gt; Extensions</b> : AdGuard pose
+      <b>six</b> interrupteurs (General, Privacy, Social, Security, Other,
+      <b>Custom</b>). Tes regles vivent dans <b>Custom</b> — s'il est eteint, il ne se
+      passe rien, et c'est la panne la plus frequente.</li>
+  <li>Un bloqueur n'agit qu'au <b>chargement</b> de la page : ferme l'onglet
+      instagram.com et rouvre-le.</li>
+  <li>Toujours rien ? Colle la regle d'essai ci-dessous, ouvre
+      <b>example.com</b> : si le gros titre « Example Domain » disparait, la chaine
+      marche et ce sont mes selecteurs qu'il faut corriger. S'il est toujours la, c'est
+      AdGuard qui n'applique rien.</li>
+</ol>
+<pre id="essai">example.com##h1</pre>
+<div class="bar"><button data-c="essai">Copier l'essai</button></div>
+
 <p class="note">Si un rayon de Shorts revient (YouTube renomme ses balises), appuie
 longuement dessus dans AdGuard &gt; <b>Bloquer l'element</b> : il ajoute la regle tout
 seul, et tu me l'envoies pour que je la range ici.</p>
@@ -77,7 +93,7 @@ l'ecran d'accueil ; ces regles-la ne sont pas du JavaScript, c'est Safari qui le
 applique. Si l'icone laisse quand meme passer un Short, ouvre le site dans Safari.</p>
 
 <script>
-  var SRC = { ig: 'ig', yt: 'yt' };
+  var SRC = { ig: 'ig', yt: 'yt', essai: 'essai' };
   function texte(id){ return document.getElementById(id).innerText.trim(); }
   document.querySelectorAll('button').forEach(function (b) {
     b.onclick = function () {
