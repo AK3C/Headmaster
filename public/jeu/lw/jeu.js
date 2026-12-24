@@ -249,7 +249,13 @@ function ressemblanceCouleur(a, b) {
 
 function nommeParCouleur(sig) {
   if (!sig) return null;
-  const notes = GENS.filter((g) => g.couleur).map((g) => ({
+  /* ON NE COMPARE QU'AUX JOUEURS ENCORE LA. La liste des couleurs est chargee une fois
+     et relue quand le salon le signale ; entre deux, elle peut contenir des partis. Or
+     un parti reste un CANDIDAT : quelqu'un qui a essaye plusieurs pseudos se retrouve
+     present cinq fois avec le meme t-shirt, ses doubles se volent la marge, et plus
+     personne ne peut le toucher. `VUE.joueurs` est, lui, toujours a jour. */
+  const ici = new Set((VUE?.joueurs || []).map((j) => j.id));
+  const notes = GENS.filter((g) => g.couleur && (!ici.size || ici.has(g.id))).map((g) => ({
     id: g.id, nom: g.nom, s: ressemblanceCouleur(sig, g.couleur),
   })).sort((a, b) => b.s - a.s);
   const [un, deux] = notes;
@@ -453,6 +459,7 @@ async function tire() {
   if (navigator.vibrate) navigator.vibrate(18);
 
   let cible = '';
+  let rate = '';
   try {
     if (viseur) {
       /* on FIGE l'image : la cible a deja bouge quand la reponse arrive */
@@ -474,6 +481,13 @@ async function tire() {
           const vu = VUE.joueurs.find((j) => j.id === id.id);
           if (vu && vu.equipe !== moi.equipe && vu.vivant) cible = id.id;
           else if (vu && vu.equipe === moi.equipe) annonce(vu.nom + ' est avec toi', '#e0a33a');
+        } else {
+          /* ON DIT POURQUOI. « Rate » ne distingue pas « je n'ai vu personne » de « je
+             l'ai vu mais je ne sais pas qui c'est » — or la deuxieme veut dire qu'une
+             couleur a ete mal enregistree, et c'est la seule chose qu'on puisse
+             corriger. Le meilleur score s'affiche : au-dessous de 0,55 il manque la
+             ressemblance, au-dessus sans marge c'est que deux joueurs se ressemblent. */
+          rate = id ? `inconnu (${id.nom} ${id.s.toFixed(2)})` : 'personne d\'enregistré';
         }
       }
     }
@@ -483,7 +497,7 @@ async function tire() {
     const d = await envoie('tir', { cible });
     if (d.touche) { sonTouche(); annonce('TOUCHÉ ' + d.cible.toUpperCase(), '#36c08a'); }
     else if (d.ami) annonce('un ami !', '#e0a33a');
-    else if (!cible) annonce('raté', '#8b97a8');
+    else if (!cible) annonce(rate || 'raté', '#8b97a8');
   } catch (e) {
     if (e.message === 'chargeur vide' || e.message === 'tu recharges') sonVide();
     else if (e.message !== 'cadence') annonce(e.message, '#8b97a8');
@@ -582,7 +596,12 @@ function dessineSalon() {
   /* Un joueur qui vient de fermer son onglet s'affiche GRISE le temps du delai de grace
      plutot que de disparaitre d'un coup : on comprend ce qui se passe, et s'il revient
      (il rechargeait) il reprend sa place sans que la liste ait saute. */
+  /* La PASTILLE montre la couleur enregistree. C'est le seul endroit ou l'on peut
+     verifier son propre scan avant de jouer : une pastille grise quand on porte un pull
+     rouge, c'est qu'on a photographie le mur — et en jeu, plus personne ne nous touche
+     sans qu'on sache pourquoi. */
   const carte = (j) => `<li class="${j.absent ? 'absent' : ''}">
+      ${j.teinte ? `<i class="pot" style="background:${j.teinte}"></i>` : ''}
       <span>${j.nom}</span>${j.id === MOI ? '<span style="color:#8b97a8;font-size:12px">toi</span>' : ''}
       <span class="${j.absent ? 'pas' : (j.pret ? 'pret' : 'pas')}">${j.absent ? 'parti' : (j.pret ? '✓' : '…')}</span></li>`;
   const rouges = VUE.joueurs.filter((j) => j.equipe !== 'bleu');
@@ -652,7 +671,12 @@ async function surEtat(v) {
   VUE = v;
   /* Les signatures changent quand quelqu'un (re)fait son haut : sans ce rappel, chaque
      telephone resterait sur la liste du debut. */
-  if (v.phase === 'partie' && v.visagesRev !== avantRev && v.visagesRev !== revVisages && GENS.length) {
+  /* PAS DE `&& GENS.length` ICI. Cette condition a coute une partie entiere : un
+     telephone qui avait charge la liste AVANT que les autres ne posent leur couleur
+     restait sur une liste VIDE — et comme elle etait vide, il ne la rechargeait jamais.
+     Il voyait donc les corps sans pouvoir nommer personne, pendant que les autres le
+     touchaient sans probleme. */
+  if (v.phase === 'partie' && v.visagesRev !== avantRev && v.visagesRev !== revVisages) {
     revVisages = v.visagesRev;
     envoie('visages').then((d) => { GENS = d.gens; }).catch(() => { /* on garde l'ancienne */ });
   }

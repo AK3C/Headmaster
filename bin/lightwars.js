@@ -139,7 +139,22 @@ const cle = (nom) => String(nom || '').trim().toLowerCase();
  */
 const MEM_FRAIS = 10 * 60 * 1000;
 
+/* Une couleur qui a passe sa fraicheur ne servira plus JAMAIS (seul le meme appareil,
+ * revenu vite, la reclame) : la garder ne fait qu'evincer celles qui comptent. Douze
+ * essais de pseudo un soir de mise au point suffisaient a remplir la memoire. */
+function purgeMemoire() {
+  /* `Date.now()` et pas `maintenant()` : cette fonction est appelee au CHARGEMENT du
+     fichier, avant que la const `maintenant` existe — l'erreur partait alors dans le
+     `catch` du bloc de lecture, qui est large, et la purge ne se faisait jamais sans
+     que rien ne le dise. */
+  const t = Date.now();
+  let vire = 0;
+  for (const [k, v] of MEMOIRE) if (t - (v.quand || 0) > MEM_FRAIS) { MEMOIRE.delete(k); vire++; }
+  if (vire) rangeMemoire();      /* sinon le fichier garde des noms que plus rien ne lit */
+}
+
 function memoriseVisage(j) {
+  purgeMemoire();
   if (!j || !j.nom || !j.couleur) return;
   MEMOIRE.delete(cle(j.nom));       /* re-poser la cle la remet en fin : les plus vieux sortent */
   MEMOIRE.set(cle(j.nom), { couleur: j.couleur, id: j.id, quand: maintenant() });
@@ -177,6 +192,7 @@ try {
   const d = JSON.parse(fs.readFileSync(ETAT_FICHIER, 'utf8'));
   DEPUIS = d.depuis || DEPUIS;
   for (const k of Object.keys(d.visages || {})) MEMOIRE.set(k, d.visages[k]);
+  purgeMemoire();          /* ce qui a dormi la nuit ne sert plus a rien */
 } catch { /* premier demarrage */ }
 
 const maintenant = () => Date.now();
@@ -185,12 +201,37 @@ const equipeDe = (j) => (j && j.equipe) || 'rouge';
 /* Ce que CHAQUE telephone recoit. Les signatures de couleur n'en font pas partie : seul
  * celui qui tire en a besoin, il les demande une fois en entrant en partie
  * (`api/visages`). */
+/* LA COULEUR ENREGISTREE, EN UN POINT. Le salon est le seul endroit ou l'on peut voir
+ * ce que chacun a reellement enregistre — et c'est la qu'un scan rate se repere : une
+ * pastille grise quand on porte un pull rouge veut dire qu'on a photographie le mur.
+ * On rend la case dominante de l'histogramme, retraduite en couleur affichable. */
+function teinteDe(couleur) {
+  if (!Array.isArray(couleur) || couleur.length !== 27) return null;
+  let haut = 0, iHaut = 0;
+  for (let i = 0; i < couleur.length; i++) if (couleur[i] > haut) { haut = couleur[i]; iHaut = i; }
+  if (iHaut >= 24) {                       /* les trois dernieres cases sont les gris */
+    const v = [40, 130, 225][iHaut - 24];
+    return `rgb(${v},${v},${v})`;
+  }
+  const t = Math.floor(iHaut / 2) / 12;    /* 12 teintes x 2 saturations */
+  const sat = iHaut % 2 ? 0.85 : 0.45;
+  /* teinte -> RGB, par la formule HSL. L'amplitude vaut `sat x min(l, 1-l)`, pas `sat`
+     tout court : la premiere version rendait des composantes au-dela de 255. */
+  const l = 0.55, amp = sat * Math.min(l, 1 - l);
+  const k = (n) => {
+    const a = (n + t * 12) % 12;
+    const v = l - amp * Math.max(-1, Math.min(a - 3, 9 - a, 1));
+    return Math.max(0, Math.min(255, Math.round(255 * v)));
+  };
+  return `rgb(${k(0)},${k(8)},${k(4)})`;
+}
+
 function vue() {
   const joueurs = [...P.joueurs.values()].map((j) => ({
     id: j.id, nom: j.nom, equipe: j.equipe, vies: j.vies, vivant: j.vivant,
     touches: j.touches, recu: j.recu, pret: !!j.couleur,
     munitions: j.munitions, renaitA: j.renaitA || 0, rechargeA: j.rechargeA || 0, vu: j.vu,
-    arme: j.arme || ARME_PAR_DEFAUT, absent: !!j.partiA,
+    arme: j.arme || ARME_PAR_DEFAUT, absent: !!j.partiA, teinte: teinteDe(j.couleur),
   }));
   const score = { rouge: 0, bleu: 0 };
   for (const j of joueurs) score[j.equipe === 'bleu' ? 'rouge' : 'bleu'] += j.recu;
@@ -230,7 +271,17 @@ function oublieLesAbsents() {
     /* La vieille regle reste en filet : un joueur dont on n'a plus de nouvelles du tout
        (flux jamais ouvert, client exotique) finit par sortir lui aussi. */
     const muet = j.vu < t - 60000;
-    if (parti || muet) { memoriseVisage(j); P.joueurs.delete(id); bouge = true; }
+    if (parti || muet) {
+      memoriseVisage(j);
+      P.joueurs.delete(id);
+      /* UN DEPART CHANGE LA LISTE DES COULEURS, et les telephones doivent la relire.
+       * Sans ca, un joueur parti restait un CANDIDAT chez les autres : Antoine, qui
+       * avait essaye plusieurs pseudos, se retrouvait present cinq fois avec le meme
+       * t-shirt — ses doubles se volaient l'identification et plus personne ne pouvait
+       * le toucher, alors que lui touchait tout le monde. */
+      if (j.couleur) P.visagesRev++;
+      bouge = true;
+    }
   }
   return bouge;
 }
@@ -410,6 +461,7 @@ async function api(req, res, route, u) {
     j.equipe = d.equipe === 'bleu' ? 'bleu' : 'rouge';
     j.vu = maintenant();
     P.joueurs.set(id, j);
+    P.visagesRev++;          /* la liste des porteurs de couleur a change */
     pousse();
     return json(res, 200, { id, pret: !!j.couleur, vue: vue() });
   }
@@ -482,6 +534,7 @@ async function api(req, res, route, u) {
   if (route === 'sors') {
     memoriseVisage(joueur);
     P.joueurs.delete(joueur.id);
+    if (joueur.couleur) P.visagesRev++;
     pousse();
     return json(res, 200, { ok: true });
   }

@@ -538,3 +538,47 @@ Trois corrections, et la deuxieme vaut pour tout le reste du jeu :
 programmes graphiques : **14 s** sur le processeur du serveur, **5 s** ensuite. La payer
 pendant qu'on lit l'ecran d'accueil vaut mieux que la payer au declic de la photo — ou
 au premier coup de feu.
+
+## « Je touche mon frere, lui ne me touche pas » (24 decembre 2026)
+
+Panne **asymetrique**, donc ce n'est jamais la detection : les deux telephones voient les
+corps. C'est l'IDENTIFICATION qui echouait d'un seul cote, et la cause tient en une
+phrase d'Antoine — « j'ai utilise plein de pseudos ».
+
+Chaque pseudo avait cree un joueur, chacun avec **le meme t-shirt**. Quand le frere
+tirait, sa liste de couleurs contenait cinq entrees quasi identiques : la **marge** avec
+le deuxieme candidat n'etait jamais atteinte, « pas sur » l'emportait, et aucun tir ne
+portait. Lui, Antoine, n'avait qu'un seul « frere » a comparer — d'ou l'asymetrie
+parfaite.
+
+Pourquoi les pseudos abandonnes etaient-ils encore la ? Parce que **`visagesRev` ne
+changeait qu'a l'enregistrement d'une couleur**, jamais a une arrivee ni a un depart :
+les telephones gardaient donc la liste du debut, partis compris. Trois corrections :
+
+- `visagesRev` change aussi quand quelqu'un **entre** ou **quitte** ;
+- **ceinture** : `nommeParCouleur` ne compare plus qu'aux joueurs presents dans
+  `VUE.joueurs`, qui est toujours a jour — meme si la liste des couleurs a pris du
+  retard ;
+- et la condition `&& GENS.length` du rafraichissement est tombee : un telephone entre
+  AVANT que les autres ne posent leur couleur avait une liste vide, et **comme elle etait
+  vide il ne la rechargeait jamais**.
+
+**Deux outils pour voir ca de l'exterieur**, parce que le symptome ne disait rien :
+
+- **une pastille de couleur dans le salon**, par joueur : c'est le seul endroit ou l'on
+  verifie son propre scan avant de jouer. Grise alors qu'on porte un pull rouge = on a
+  photographie le mur ;
+- **un tir rate dit pourquoi** : « personne d'enregistre » (on n'a vu aucun corps connu)
+  ou « inconnu (Lea 0,42) » (on a vu quelqu'un, la ressemblance ne suffit pas). Les deux
+  appellent des corrections differentes.
+
+**Et la memoire se purge.** Douze essais de pseudo un soir de mise au point la
+remplissaient (`MEM_MAX`), evincant les entrees utiles. Ce qui a passe `MEM_FRAIS` ne
+servira plus jamais — seul le meme appareil revenu vite la reclame — donc on le jette au
+chargement et a chaque ecriture.
+
+**Piege de cette correction** : la purge appelait `maintenant()`, une `const` definie
+plus bas. Au chargement du fichier elle n'existe pas encore, l'erreur partait dans le
+`catch` (large) du bloc de lecture, et **la purge ne se faisait jamais sans que rien ne
+le signale**. `Date.now()` directement. A retenir : un `catch` pose pour « premier
+demarrage » avale aussi les erreurs de programmation.

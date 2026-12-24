@@ -98,6 +98,25 @@ async function arbitrage() {
   ok('un AUTRE appareil, meme prenom, refait sa photo',
     (await poste('entre', { nom: 'Memo', equipe: 'bleu' })).pret, false);
   ok('un prenom jamais vu, aussi', (await poste('entre', { nom: 'Inconnu', equipe: 'bleu' })).pret, false);
+
+  /* LA COULEUR ENREGISTREE SE VOIT DANS LE SALON. C'est le seul moment ou l'on peut
+     reperer un scan rate — une pastille grise quand on porte un pull rouge veut dire
+     qu'on a photographie le mur, et en jeu plus personne ne nous touche sans qu'on
+     sache pourquoi. */
+  const caseRouge = Array.from({ length: 27 }, (_, i) => (i === 1 ? 1 : 0));
+  const caseGrise = Array.from({ length: 27 }, (_, i) => (i === 25 ? 1 : 0));
+  const teint = await poste('entre', { nom: 'Teinte', equipe: 'rouge' });
+  await poste('visage', { id: teint.id, couleur: caseRouge });
+  const vuRouge = await premierEtat('');
+  const jr = (vuRouge.joueurs || []).find((j) => j.id === teint.id);
+  ok('une couleur franche donne une pastille franche', jr && jr.teinte, 'rgb(238,43,43)');
+  await poste('visage', { id: teint.id, couleur: caseGrise });
+  const vuGris = await premierEtat('');
+  const jg = (vuGris.joueurs || []).find((j) => j.id === teint.id);
+  ok('un scan du mur donne une pastille grise', jg && jg.teinte, 'rgb(130,130,130)');
+  const jn = (vuGris.joueurs || []).find((j) => j.nom === 'Inconnu');
+  ok('sans couleur, pas de pastille', jn ? jn.teinte : 'absent', null);
+  await poste('sors', { id: teint.id });
   ok('un autre prenom la perd', (await poste('entre', { id: a.id, nom: 'BancZ', equipe: 'rouge' })).pret, false);
   await poste('visage', { id: a.id, couleur: teinte });
   await poste('lance', { id: a.id });
@@ -288,6 +307,23 @@ const COULEUR_T = `function essaiCouleurs() {
       { part: 'rightShoulder', position: [20, 100], score: 0.8 },
       { part: 'leftHip', position: [70, 200], score: 0.8 },
       { part: 'rightHip', position: [30, 200], score: 0.8 }] }).map(Math.round)),
+    /* UN JOUEUR PARTI N'EST PLUS UN CANDIDAT. Antoine avait essaye plusieurs pseudos :
+       il figurait cinq fois dans la liste des couleurs, avec le meme t-shirt a chaque
+       fois. Ses doubles se volaient la marge, « pas sur » l'emportait, et plus personne
+       ne pouvait le toucher — alors que lui touchait tout le monde. */
+    doubles: (() => {
+      const sig = Array.from({ length: 27 }, (_, i) => (i === 1 ? 1 : 0));
+      const avant = GENS;
+      const vAvant = VUE;
+      GENS = [{ id: 'vieux1', nom: 'A2a', couleur: sig },
+              { id: 'vieux2', nom: 'A2b', couleur: sig },
+              { id: 'ici', nom: 'Antoine', couleur: sig }];
+      VUE = { joueurs: [{ id: 'ici', nom: 'Antoine' }] };
+      const r = nommeParCouleur(sig);
+      const avecPartis = (() => { VUE = { joueurs: [] }; return nommeParCouleur(sig); })();
+      GENS = avant; VUE = vAvant;
+      return { nomme: r && r.sur ? r.nom : null, sansFiltre: avecPartis && avecPartis.sur };
+    })(),
     /* PLUS AUCUN VISAGE DANS LA CHAINE : ni modele charge, ni fonction pour en deduire
        un torse. Le banc le verifie, parce que c'est la tentation evidente au prochain
        bug de reconnaissance — et qu'un visage est cache par le telephone qu'on tient. */
@@ -363,7 +399,7 @@ const MENUS_T = `function essaiMenus() {
   VUE = { phase: 'salon', vies: 3, chargeur: 12, score: { rouge: 0, bleu: 0 }, journal: [],
     joueurs: [{ id: 'm', nom: 'Antoine', equipe: 'rouge', pret: true },
               { id: 'b', nom: 'Lea', equipe: 'bleu', pret: true },
-              { id: 'c', nom: 'Tom', equipe: 'bleu', pret: false }] };
+              { id: 'c', nom: 'Tom', equipe: 'bleu', pret: false, teinte: 'rgb(238,43,43)' }] };
   ecran('ecrSalon'); dessineSalon();
   return {
     meRepli: repliAvant,
@@ -384,6 +420,7 @@ const MENUS_T = `function essaiMenus() {
     meCompteur: document.querySelector('#nbB').textContent,
     meCamp: document.querySelector('#bCamp').textContent,
     meLancer: document.querySelector('#bLancer').disabled,
+    mePastille: !!document.querySelector('#listeB .pot'),
   };
 }`;
 
@@ -534,6 +571,10 @@ setTimeout(async () => {
   /* La reference se prend desormais AVEC LA MEME FONCTION que le jeu : il ne reste
      aucune seconde facon de viser un torse, donc aucun ecart possible entre les deux. */
   ok('plus rien ne depend d\'un visage', g.sansVisage, true);
+  ok('les anciens pseudos ne volent plus l\'identification', g.doubles.nomme, 'Antoine');
+  /* et sans le filtre, c'est bien l'ambiguite qui l'emportait : le controle du dessus
+     ne prouve rien si le cas d'avant passait deja. */
+  ok('sans ce filtre, personne n\'etait nomme', g.doubles.sansFiltre, false);
   ok('les deux promeneurs sont vus', cps.corps, 2);
   /* MESURE : meme torse a deux tailles 0,96 ; le torse du voisin 0,26. La couleur separe
      mieux que le visage (0,83 contre 0,36) — tant que deux joueurs ne s'habillent pas
@@ -595,6 +636,7 @@ setTimeout(async () => {
   ok('et compte les presents', g.meCompteur, '2');
   ok('le bouton propose le camp d\'en face', g.meCamp, 'PASSER CHEZ LES BLEUS');
   ok('deux joueurs prets suffisent a lancer', g.meLancer, false);
+  ok('la couleur enregistree se voit dans le salon', g.mePastille, true);
 
   salon.kill();
 
