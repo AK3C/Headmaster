@@ -45,7 +45,7 @@ let MOI = localStorage.getItem('lw_moi') || null;
    intirable et incapable de viser juste. L'etape locale commande l'ecran ; l'etat du
    salon ne fait que proposer. */
 let ETAPE = 'entree';
-let camJeu = null, camSelfie = null, prises = [], couleurs = [], equipe = 'rouge';
+let camJeu = null, camSelfie = null, prises = [], equipe = 'rouge';
 let viseur = null;        /* la derniere tete vue dans le cercle */
 let occupe = false;       /* une detection tourne : on n'en lance pas deux */
 let enTir = false;
@@ -85,7 +85,8 @@ async function envoie(route, donnees) {
   return d;
 }
 
-const ETAPES = { ecrEntree: 'entree', ecrNom: 'entree', ecrVisage: 'visage', ecrSalon: 'salon', ecrJeu: 'jeu', ecrFin: 'fin' };
+const ETAPES = { ecrEntree: 'entree', ecrNom: 'entree', ecrVisage: 'visage', ecrHaut: 'haut',
+  ecrSalon: 'salon', ecrJeu: 'jeu', ecrFin: 'fin' };
 
 function ecran(nom) {
   ETAPE = ETAPES[nom] || ETAPE;
@@ -93,7 +94,7 @@ function ecran(nom) {
 }
 
 /* Tant qu'on n'a pas pose sa tete, rien ne nous deplace. */
-const occupeAScanner = () => ETAPE === 'entree' || ETAPE === 'visage';
+const occupeAScanner = () => ETAPE === 'entree' || ETAPE === 'visage' || ETAPE === 'haut';
 
 /* ============================================================== LES BRUITS ===
  * Tout est fabrique a la volee : un fichier serait un telechargement de plus, et un
@@ -208,9 +209,18 @@ const TEINTES = 12, SATS = 2, GRIS = 3;
 const COUL_N = TEINTES * SATS + GRIS;
 
 function signatureCouleur(ctx, rect) {
+  /* LA ZONE DOIT ETRE DANS L'IMAGE, et pas qu'un peu. Mesure du 24 decembre : en selfie
+     serre, la zone calculee sous le menton commencait a y=638 sur un cadre de 640 — donc
+     dehors. `getImageData` rendait deux pixels de bordure, et deux selfies pris devant
+     des murs de couleurs differentes donnaient la MEME signature : elle ne contenait ni
+     le mur ni le vetement. On la borne, et on refuse ce qui depasse trop. */
+  const toile = ctx.canvas || { width: 0, height: 0 };
+  const demande = Math.round(rect[2]) * Math.round(rect[3]);
   const x = Math.max(0, Math.round(rect[0])), y = Math.max(0, Math.round(rect[1]));
-  const l = Math.round(rect[2]), h = Math.round(rect[3]);
+  const l = Math.min(Math.round(rect[2]), toile.width - x);
+  const h = Math.min(Math.round(rect[3]), toile.height - y);
   if (l < 6 || h < 6) return null;
+  if (demande > 0 && (l * h) / demande < 0.5) return null;   /* plus de moitie dehors */
   let px;
   try { px = ctx.getImageData(x, y, l, h).data; } catch { return null; }
   const bac = new Array(COUL_N).fill(0);
@@ -279,14 +289,12 @@ function torseDuCorps(corps) {
   return [bx + bl * 0.25, by + bh * 0.22, bl * 0.5, bh * 0.3];
 }
 
-/* Au scan on n'a qu'un visage en gros plan : le torse est JUSTE DESSOUS, et sa largeur
-   se deduit de celle de la tete. Les deux facons de cadrer visent le meme vetement. */
-function torseSousLaTete(box, canvas) {
-  const [x, y, l, h] = box;
-  const cx = x + l / 2;
-  const large = l * 1.5;
-  return [Math.max(0, cx - large / 2), Math.min(canvas.height - 2, y + h * 1.05), large, h * 0.95];
-}
+/* LA REFERENCE SE PREND COMME ON LA RELIRA. Il y avait ici un `torseSousLaTete` qui
+   deduisait le torse de la boite du visage, au scan : deux facons differentes de viser
+   le meme vetement, et elles ne tombaient pas au meme endroit. En selfie serre, celle-la
+   visait carrement hors du cadre. Le haut se prend desormais avec `torseDuCorps`, par
+   les epaules et les hanches — exactement ce que fait le jeu quand il regarde un
+   adversaire. */
 
 /* TOUT LE MONDE est compare, coequipiers et joueurs tombes compris — c'est ce qui
    permet de dire « ce n'est personne » au lieu de prendre un inconnu pour l'adversaire
@@ -794,7 +802,6 @@ $('#bEntrer').onclick = async () => {
        SOUS CE PRENOM — en changer en jette les prises, cote serveur. */
     if (d.pret) { rejoinsLaPartie(d.vue); return; }
     prises = [];
-    couleurs = [];
     for (let i = 0; i < 3; i++) $('#p' + i).classList.remove('plein');
     /* pendant le scan c'est l'inverse du jeu : on cherche SA tete, pas des corps */
     human.config.face.enabled = true;
@@ -850,31 +857,114 @@ $('#bPrise').onclick = async () => {
     prises.push(Array.from(f.embedding));
     /* LE VETEMENT SE PREND EN MEME TEMPS QUE LE VISAGE, et sans etape en plus : il est
        juste sous le menton. C'est lui qui nommera ce joueur quand on le verra de dos. */
-    const sig = signatureCouleur(ctx, torseSousLaTete(f.box, c));
-    if (sig) couleurs.push(sig);
+
     bip(880, 0.06);
     $('#p' + (prises.length - 1)).classList.add('plein');
     if (prises.length >= 3) {
-      /* la mediane des trois prises : un bras leve ou un reflet ne doit pas emporter la
-         signature a lui tout seul */
-      const couleur = couleurs.length
-        ? couleurs[0].map((_, i) => +(couleurs.map((c2) => c2[i]).sort((x, y) => x - y)[Math.floor(couleurs.length / 2)]).toFixed(4))
-        : null;
-      const rep = await envoie('visage', { descripteurs: prises, couleur });
+      /* la tete est faite ; le HAUT est l'etape qui compte, et elle se prend de loin */
       coupe(camSelfie); camSelfie = null;
-      human.config.face.enabled = false;
-      human.config.body.enabled = true;
-      if (rep.sosie) annonce(rep.sosie + ' est habillé pareil', '#e0a33a');
-      rejoinsLaPartie(VUE);
+      await ouvreLeHaut();
     }
   } catch (e) { $('#errVisage').textContent = e.message; }
   occupe = false;
   $('#bPrise').disabled = false;
 };
 
+/* ====================================== LE HAUT, PRIS COMME EN JEU ===
+ * Le guidage ne cherche plus un visage mais un CORPS : il faut voir les deux epaules, et
+ * d'assez loin pour qu'elles tiennent dans l'image. C'est la seule facon d'obtenir une
+ * reference comparable a ce que le jeu lira sur un adversaire — meme detecteur, meme
+ * zone, meme maniere de compter les couleurs.
+ */
+const EPAULES_MIN = 0.16;   /* part de la largeur d'image : en dessous, on est trop loin */
+const EPAULES_MAX = 0.62;   /* au-dessus, on est colle a l'objectif et le torse sort du cadre */
+let hauts = [];
+let dernierCorps = null;
+
+function largeurEpaules(corps, canvas) {
+  const pt = (n) => (corps.keypoints || []).find((k) => k.part === n);
+  const g = pt('leftShoulder'), d = pt('rightShoulder');
+  if (!g || !d || g.score < 0.3 || d.score < 0.3) return 0;
+  return Math.abs(g.position[0] - d.position[0]) / canvas.width;
+}
+
+async function guideLeHaut() {
+  if (ETAPE !== 'haut' || hauts.length >= 2) return;
+  const V = $('#vHaut');
+  if (!occupe && V.videoWidth) {
+    occupe = true;
+    let r = null;
+    try { r = await human.detect(V); } catch { /* image suivante */ }
+    occupe = false;
+    const corps = (r?.body || []).sort((a, b) => b.box[2] - a.box[2])[0];
+    const part = corps ? largeurEpaules(corps, V) : 0;
+    const bon = part >= EPAULES_MIN && part <= EPAULES_MAX;
+    dernierCorps = bon ? corps : null;
+    $('#cadreBuste').classList.toggle('ok', bon);
+    $('#consigneH').textContent = !corps || !part ? 'mets-toi en face, épaules visibles'
+      : part > EPAULES_MAX ? 'recule encore'
+        : part < EPAULES_MIN ? 'approche un peu'
+          : (hauts.length === 0 ? 'parfait — prends' : 'tourne-toi un peu, et prends');
+    $('#bPriseH').disabled = !bon;
+  }
+  setTimeout(guideLeHaut, 130);
+}
+
+async function ouvreLeHaut() {
+  hauts = [];
+  for (let i = 0; i < 2; i++) $('#h' + i).classList.remove('plein');
+  /* ici c'est le CORPS qu'on cherche, pas la tete : l'inverse de l'ecran d'avant */
+  human.config.face.enabled = false;
+  human.config.body.enabled = true;
+  ecran('ecrHaut');
+  try { camSelfie = await camera($('#vHaut'), 'user'); } catch (e) { $('#errHaut').textContent = e.message; }
+  guideLeHaut();
+}
+
+$('#bPriseH').onclick = async () => {
+  const V = $('#vHaut');
+  $('#bPriseH').disabled = true;
+  $('#errHaut').textContent = '';
+  for (let k = 0; occupe && k < 60; k++) await new Promise((r) => setTimeout(r, 25));
+  occupe = true;
+  try {
+    const c = document.createElement('canvas');
+    c.width = V.videoWidth; c.height = V.videoHeight;
+    const ctx = c.getContext('2d', { willReadFrequently: true });
+    ctx.drawImage(V, 0, 0);
+    const r = await human.detect(c);
+    const corps = (r?.body || []).sort((a, b) => b.box[2] - a.box[2])[0];
+    if (!corps || !largeurEpaules(corps, c)) throw new Error('épaules non vues — recule un peu');
+    const sig = signatureCouleur(ctx, torseDuCorps(corps));
+    if (!sig) throw new Error('haut non lisible — recadre-toi');
+    hauts.push(sig);
+    bip(880, 0.06);
+    $('#h' + (hauts.length - 1)).classList.add('plein');
+    if (hauts.length >= 2) {
+      /* case par case, la plus petite des deux : une tache de lumiere sur une prise
+         gonfle une couleur, et c'est la plus sobre qui decrit le vetement. */
+      const couleur = hauts[0].map((_, i) => Math.min(hauts[0][i], hauts[1][i]));
+      const somme = couleur.reduce((a, b) => a + b, 0) || 1;
+      const rep = await envoie('visage', { descripteurs: prises, couleur: couleur.map((v) => +(v / somme).toFixed(4)) });
+      coupe(camSelfie); camSelfie = null;
+      human.config.face.enabled = false;
+      human.config.body.enabled = true;
+      if (rep.sosie) annonce(rep.sosie + ' est habillé pareil', '#e0a33a');
+      rejoinsLaPartie(VUE);
+    }
+  } catch (e) { $('#errHaut').textContent = e.message; }
+  occupe = false;
+  $('#bPriseH').disabled = false;
+};
+
+$('#bRefaireH').onclick = () => {
+  hauts = [];
+  for (let i = 0; i < 2; i++) $('#h' + i).classList.remove('plein');
+  guideLeHaut();
+};
+
 $('#bRefaire').onclick = () => {
   prises = [];
-  couleurs = [];
   for (let i = 0; i < 3; i++) $('#p' + i).classList.remove('plein');
   guideLaPrise();
 };

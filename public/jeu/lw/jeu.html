@@ -212,8 +212,15 @@
   /* Pas de `flex:1` : l'apercu prend le FORMAT de la camera (pose en JS) et la place
      qu'il faut pour, dans la limite de l'ecran. Etire par la place disponible, il
      rognait l'image de plus de moitie. */
-  #apercu { position:relative; width:100%; aspect-ratio:3/4; max-height:56vh; flex:0 1 auto;
+  #apercu, #apercuH { position:relative; width:100%; aspect-ratio:3/4; max-height:56vh; flex:0 1 auto;
             border-radius:16px; overflow:hidden; background:#000; margin:0 auto 12px; }
+  #apercuH video { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; transform:scaleX(-1); }
+  /* un cadre LARGE et bas : ce qu'on veut voir, c'est un buste, pas une tete */
+  #cadreBuste { position:absolute; left:50%; top:54%; width:74%; height:52%;
+                transform:translate(-50%,-50%); border:2px dashed #ffffff55; border-radius:18px; }
+  #cadreBuste.ok { border-color:var(--ok); border-style:solid; }
+  #consigneH { position:absolute; left:0; right:0; bottom:12px; text-align:center;
+               font:700 17px/1 inherit; text-shadow:0 1px 8px #000; }
   #apercu video { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; transform:scaleX(-1); }
   #cadreTete { position:absolute; left:50%; top:50%; width:58%; aspect-ratio:3/4; transform:translate(-50%,-50%);
                border:2px dashed #ffffff55; border-radius:50%; }
@@ -287,6 +294,22 @@
   <div class="err" id="errVisage"></div>
   <button id="bPrise" class="p">PRENDRE</button>
   <button id="bRefaire">recommencer</button>
+</section>
+
+<!-- LE HAUT, PRIS DE LOIN, ET C'EST LUI QUI NOMME. La couleur du vetement separe trois
+     fois mieux qu'un visage (0,96 contre 0,26) et marche de dos — mais encore faut-il la
+     prendre comme on la relira : par les epaules et les hanches, a bonne distance. Prise
+     sous le menton en selfie serre, elle visait hors du cadre. -->
+<section id="ecrHaut" class="ecran">
+  <h1>Ton haut</h1>
+  <div class="sous">Recule jusqu'à voir tes épaules. C'est ta couleur qui te désignera en jeu, même de dos.</div>
+  <div id="apercuH"><video id="vHaut" playsinline muted autoplay></video>
+    <div id="cadreBuste"></div>
+    <div id="consigneH">recule un peu</div></div>
+  <div class="prises"><i id="h0"></i><i id="h1"></i></div>
+  <div class="err" id="errHaut"></div>
+  <button id="bPriseH" class="p" disabled>PRENDRE</button>
+  <button id="bRefaireH" class="fin">recommencer</button>
 </section>
 
 <section id="ecrSalon" class="ecran">

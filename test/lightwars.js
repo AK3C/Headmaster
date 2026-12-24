@@ -290,11 +290,40 @@ const COULEUR_T = `function essaiCouleurs() {
     bleuRouge: +ressemblanceCouleur(bleu, rouge).toFixed(2),
     noirGris: +ressemblanceCouleur(noir, gris).toFixed(2),
     somme: +bleu.reduce((a, b) => a + b, 0).toFixed(2),
+    /* LE GARDE-FOU DU 24 DECEMBRE : une zone qui tombe hors de l'image ne doit PAS rendre
+       de signature. En selfie serre, la zone calculee sous le menton commencait apres le
+       bas du cadre ; la lecture rendait deux pixels de bordure, et deux selfies pris
+       devant des murs differents donnaient la meme signature. */
+    horsCadre: signatureCouleur(x, [20, 190, 160, 160]) === null,
+    auBord: signatureCouleur(x, [20, 150, 160, 60]) !== null,
     torse: JSON.stringify(torseDuCorps({ box: [0, 0, 100, 400], keypoints: [
       { part: 'leftShoulder', position: [80, 100], score: 0.8 },
       { part: 'rightShoulder', position: [20, 100], score: 0.8 },
       { part: 'leftHip', position: [70, 200], score: 0.8 },
       { part: 'rightHip', position: [30, 200], score: 0.8 }] }).map(Math.round)),
+    plusDeMenton: typeof torseSousLaTete === 'undefined',
+    /* le guidage du haut : c'est la LARGEUR D'EPAULES qui dit la distance */
+    hautTropPres: (() => {
+      const c2 = { width: 100 };
+      const ep = (dx) => largeurEpaules({ keypoints: [
+        { part: 'leftShoulder', position: [50 + dx / 2, 10], score: 0.8 },
+        { part: 'rightShoulder', position: [50 - dx / 2, 10], score: 0.8 }] }, c2);
+      return ep(80) >= EPAULES_MIN && ep(80) <= EPAULES_MAX;
+    })(),
+    hautTropLoin: (() => {
+      const c2 = { width: 100 };
+      const ep = largeurEpaules({ keypoints: [
+        { part: 'leftShoulder', position: [55, 10], score: 0.8 },
+        { part: 'rightShoulder', position: [45, 10], score: 0.8 }] }, c2);
+      return ep >= EPAULES_MIN && ep <= EPAULES_MAX;
+    })(),
+    hautBon: (() => {
+      const c2 = { width: 100 };
+      const ep = largeurEpaules({ keypoints: [
+        { part: 'leftShoulder', position: [65, 10], score: 0.8 },
+        { part: 'rightShoulder', position: [35, 10], score: 0.8 }] }, c2);
+      return ep >= EPAULES_MIN && ep <= EPAULES_MAX;
+    })(),
     tetePosee: dansLaBoite([40, 10, 20, 20], [0, 0, 100, 400]),
     teteDehors: dansLaBoite([400, 10, 20, 20], [0, 0, 100, 400]),
   };
@@ -518,7 +547,15 @@ setTimeout(async () => {
   ok('deux fois la meme couleur se ressemblent', g.memeCouleur, 1);
   ok('bleu et rouge ne se ressemblent pas', g.bleuRouge, 0);
   ok('le noir et le gris se distinguent', g.noirGris, (v) => v < 0.2);
+  ok('une zone tombee hors de l\'image ne rend rien', g.horsCadre, true);
+  ok('une zone a cheval sur le bord, si', g.auBord, true);
   ok('le torse se prend entre les epaules et les hanches', g.torse, '[31,110,38,80]');
+  /* La reference se prend desormais AVEC LA MEME FONCTION que le jeu : il ne reste
+     aucune seconde facon de viser un torse, donc aucun ecart possible entre les deux. */
+  ok('plus aucune prise de torse deduite du visage', g.plusDeMenton, true);
+  ok('trop pres, le guidage dit de reculer', g.hautTropPres, false);
+  ok('trop loin, il dit d\'approcher', g.hautTropLoin, false);
+  ok('a la bonne distance, il laisse prendre', g.hautBon, true);
   ok('une tete posee dans un corps lui appartient', g.tetePosee, true);
   ok('une tete a cote, non', g.teteDehors, false);
   ok('les deux promeneurs sont vus', cps.corps, 2);

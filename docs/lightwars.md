@@ -425,3 +425,35 @@ PUIS demandait le retour au salon — or cette route exige un joueur connu, elle
 « entre d'abord », et la partie restait ouverte. Le controle du delai de grace mesurait
 donc les 25 s de la partie au lieu des 9 s du salon. L'ordre compte : **le salon
 d'abord, les departs ensuite**.
+
+## La reference du vetement se prend COMME ON LA RELIRA (24 decembre 2026)
+
+Antoine : « ca detecte bien qu'il y a quelqu'un mais ca ne trouve pas que c'est une
+personne du jeu ». Le corps etait vu, le nom ne venait pas. La cause est une **mesure
+faite de deux facons differentes** :
+
+- en **jeu**, le torse se lit entre les epaules et les hanches (`torseDuCorps`,
+  articulations de movenet) ;
+- au **scan**, il etait deduit de la boite du visage (`torseSousLaTete`, « juste sous le
+  menton »), parce que le selfie ne montrait qu'une tete.
+
+Mesure qui tranche, en cadrage selfie reel (tete de 480 px dans un cadre 480x640) : la
+zone calculee valait `[0, 638, 720, 546]` — elle **commencait deux pixels avant le bas de
+l'image**. La signature enregistree ne contenait donc ni le vetement ni meme le mur :
+deux selfies pris **devant des murs de couleurs differentes** rendaient la **meme**
+signature (1,00), et la meme personne prise de pres puis de loin donnait **0,03**. En
+jeu, plus rien ne correspondait.
+
+Corrections :
+
+- **une etape de plus, « Ton haut »**, prise de LOIN : on recule jusqu'a voir ses
+  epaules, et la reference est calculee par `torseDuCorps` — **la fonction meme que le
+  jeu utilisera**. Il ne reste aucune seconde facon de viser un torse, donc aucun ecart
+  possible. Le guidage mesure la **largeur d'epaules** en part de l'image (16 % a 62 %) :
+  c'est elle qui dit « recule » ou « approche », pas la taille d'une tete.
+- **deux prises, et on garde le MINIMUM case par case** : une tache de lumiere sur l'une
+  gonfle une couleur, c'est la plus sobre qui decrit le vetement (puis on renormalise).
+- **`signatureCouleur` refuse une zone majoritairement hors cadre**. C'est le garde-fou
+  general : sans lui, n'importe quel futur cadrage hasardeux rendrait une signature
+  silencieusement fausse, au lieu de dire non.
+- `torseSousLaTete` **a disparu** — et le banc verifie qu'il ne revient pas.
