@@ -102,6 +102,20 @@ youtube.com##a[href^="/shorts/"]</pre>
 <pre id="brut">instagram.com##svg</pre>
 <div class="bar"><button data-c="brut">Copier la brutale</button></div>
 
+<ol start="6">
+  <li>Les icones partent avec la brutale, mais pas avec mes regles ? Reste a savoir si
+      AdGuard accepte les selecteurs <b>d'attribut</b> (c'est sur eux que tout repose :
+      <code>href</code>, <code>aria-label</code>). Colle celle-ci : toutes les icones
+      d'Instagram portent un <code>aria-label</code>, elles doivent donc <b>toutes</b>
+      disparaitre a nouveau.</li>
+</ol>
+<pre id="attr">instagram.com##svg[aria-label]</pre>
+<div class="bar"><button data-c="attr">Copier le test d'attribut</button></div>
+<p class="note">Icones parties : les attributs passent, c'est l'adresse de l'onglet Reels
+qui n'est pas celle que je crois. Icones restees : AdGuard jette les selecteurs
+d'attribut, et seul <b>Orion</b> (navigateur gratuit de Kagi, il fait tourner le vrai
+uBlock Origin) viendra a bout de Reels et Shorts.</p>
+
 <p class="note">Si un rayon de Shorts revient (YouTube renomme ses balises), appuie
 longuement dessus dans AdGuard &gt; <b>Bloquer l'element</b> : il ajoute la regle tout
 seul, et tu me l'envoies pour que je la range ici.</p>
@@ -110,7 +124,7 @@ l'ecran d'accueil ; ces regles-la ne sont pas du JavaScript, c'est Safari qui le
 applique. Si l'icone laisse quand meme passer un Short, ouvre le site dans Safari.</p>
 
 <script>
-  var SRC = { ig: 'ig', yt: 'yt', essai: 'essai', brut: 'brut' };
+  var SRC = { ig: 'ig', yt: 'yt', essai: 'essai', brut: 'brut', attr: 'attr' };
   function texte(id){ return document.getElementById(id).innerText.trim(); }
   document.querySelectorAll('button').forEach(function (b) {
     b.onclick = function () {
