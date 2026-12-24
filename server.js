@@ -3399,9 +3399,55 @@ let PUBLIC_URL = '';
  * N'envoie que le strict necessaire hors du poste : nom de l'agent, nature de
  * l'alerte, et un extrait court. Jamais le contenu des fichiers.
  */
+/* LE BUDGET QUOTIDIEN.
+ *
+ * ntfy.sh accorde 250 messages par 24 h et par ADRESSE IP — pas par topic. Le
+ * 24 decembre 2026, Antoine signale « je ne recois rien depuis un mois » : le
+ * compteur etait a zero et le restait, chaque envoi repartait en 429. Deux fautes,
+ * pas une :
+ *
+ *   1. on envoyait sans compter, donc le quota partait en « agent a fini » et il
+ *      n'en restait plus pour « un agent attend ton accord » ;
+ *   2. l'echec etait AVALE (`.catch(() => {})`), donc rien ne le disait. Un mois
+ *      de silence a eu exactement l'air d'un mois sans notification a envoyer.
+ *
+ * On garde donc une marge : au-dela de BUDGET_JOUR, seules les demandes d'accord et
+ * les erreurs passent — ce sont les seules qu'on perdrait vraiment. Et le resultat
+ * de chaque envoi est ecrit dans `ntfy.json`, lisible sans fouiller un journal. */
+const BUDGET_JOUR = 200;        // sur les 250 d'ntfy.sh : on garde de quoi respirer
+const BUDGET_URGENT = 40;       // en dessous, on ne passe plus que l'essentiel
+
+function ntfyEtat(maj) {
+  const cfg = readJson(NTFY_FILE, {}) || {};
+  Object.assign(cfg, maj);
+  try { fs.writeFileSync(NTFY_FILE, JSON.stringify(cfg, null, 2)); } catch {}
+  return cfg;
+}
+
+/** Les envois des dernieres 24 h, l'ancien jete au passage. */
+function ntfyRecents() {
+  const cfg = readJson(NTFY_FILE, {}) || {};
+  const seuil = Date.now() - 86400000;
+  return (Array.isArray(cfg.envois) ? cfg.envois : []).filter((t) => t > seuil);
+}
+
 function ntfyPush(title, message, kind) {
   if (!ntfy.enabled) return;
+  /* L'INTERRUPTEUR SE LIT A CHAQUE ENVOI, pas au demarrage. Antoine coupe les
+     notifications le 24 decembre 2026 ; les rallumer ne doit pas demander de
+     relancer le serveur, et les couper doit prendre effet tout de suite — un flux
+     qu'on arrete, on l'arrete maintenant. `enabled: false` dans ntfy.json suffit. */
+  const vivant = readJson(NTFY_FILE, {}) || {};
+  if (vivant.enabled === false) return;
   const ask = kind === 'ask';
+  const urgent = ask || kind === 'error';
+  const envois = ntfyRecents();
+  const reste = BUDGET_JOUR - envois.length;
+  if (reste <= 0 || (reste < BUDGET_URGENT && !urgent)) {
+    ntfyEtat({ envois, dernierRefus: { a: nowIso(), kind: kind || 'info', reste } });
+    log(`ntfy : envoi retenu (${kind || 'info'}), budget restant ${Math.max(reste, 0)}`);
+    return;
+  }
   const body = {
     topic: ntfy.topic,
     title: String(title || 'phone_director').slice(0, 120),
@@ -3410,12 +3456,24 @@ function ntfyPush(title, message, kind) {
     tags: [ask ? 'warning' : kind === 'error' ? 'x' : 'white_check_mark'],
   };
   if (PUBLIC_URL) body.click = PUBLIC_URL;
+  ntfyEtat({ envois: [...envois, Date.now()] });
   fetch(ntfy.server, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify(body),
     signal: AbortSignal.timeout(8000),
-  }).catch(() => {});
+  }).then(async (r) => {
+    if (r.ok) return ntfyEtat({ dernierSucces: nowIso(), dernierEchec: null });
+    /* ON NE RETOMBE PAS DANS LE SILENCE : le refus est ecrit, avec le delai avant
+       reouverture quand ntfy le donne. */
+    const attente = Number(r.headers.get('retry-after') || 0);
+    const txt = await r.text().catch(() => '');
+    ntfyEtat({ dernierEchec: { a: nowIso(), http: r.status, attente, detail: txt.slice(0, 200) } });
+    log(`ntfy : refus ${r.status}${attente ? ` (reouverture dans ${Math.round(attente / 60)} min)` : ''}`);
+  }).catch((e) => {
+    ntfyEtat({ dernierEchec: { a: nowIso(), http: 0, detail: String(e && e.message || e).slice(0, 200) } });
+    log(`ntfy : injoignable (${String(e && e.message || e).slice(0, 80)})`);
+  });
 }
 
 /**
