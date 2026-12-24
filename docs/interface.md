@@ -3,6 +3,79 @@
 Ce que `CLAUDE.md` renvoyait ici : les gestes du doigt sur la conversation, et l'arbre
 de l'atelier. A lire avant de toucher a `public/index.html` ou `public/code.html`.
 
+## LE TELEPHONE N'EST PAS LE PALIER DE 900 PX (24 decembre 2026)
+
+**Le piege a connaitre avant d'ecrire une seule ligne de CSS « pour le telephone » :**
+la page n'avait qu'un palier etroit, `@media (max-width:900px)`, et **un iPad tenu en
+portrait fait 820 px**. Tout ce qu'on y ecrit change donc la tablette autant que le
+mobile — et quand Antoine demande « change tout sur telephone, rien sur iPad », ce bloc
+ne peut pas servir.
+
+Un second palier existe depuis : **`@media (max-width:540px)`**, pose juste apres
+l'autre (un iPhone fait 375 a 430 px, un iPad jamais moins de 744). Cote script, le meme
+nombre vit dans `TEL_MAX` et se lit par **`estTel()`** — qui le **relit a chaque appel**
+plutot que de le figer au chargement, pour qu'une rotation ou une fenetre etroite sur
+l'ordinateur change d'avis sans recharger. Les deux doivent rester d'accord.
+
+Verification faite ce jour-la, et c'est celle qu'il faut refaire : la meme page servie
+par deux serveurs d'essai (`HOME=/tmp/<essai> node server.js --port 88xx --http
+--no-watch`, voir `CLAUDE.md`), mesuree a **820, 1194 et 1280 px** — geometrie de
+`#v2`, des deux colonnes, du bandeau, du composeur, plus `grid-template-columns` et
+l'`inputmode` du champ. Les trois doivent sortir **identiques au pixel** avant/apres.
+
+Trois choses vivent dans ce palier :
+
+- **CELUI D'APPLE PLUTOT QUE LE NOTRE.** Nos touches (`#clav`) ont ete ecrites pour
+  l'iPad et y gagnent ; sur un telephone elles prennent un tiers de l'ecran et n'ont ni
+  dictee, ni correction, ni accents par appui long, ni glisse, ni presse-papier. Ce qui
+  empechait celui du systeme de monter, c'est **`inputmode="none"` ecrit en dur dans le
+  markup** : il est desormais pose par `clavModeChamp()` selon l'ecran
+  (`clavSysDefaut()` = `estTel()`), le doigt dans le champ ne deplie plus les notres sur
+  telephone, et le bouton **⌨** reste la sortie de secours — il coupe celui d'iOS en
+  **defocalisant** le champ, sans quoi les deux claviers se superposent. Replier les
+  notres **rend la main** a celui d'Apple (`clavMontre(false)`), sans quoi un
+  aller-retour par ⌨ laissait un champ ou plus aucun clavier ne montait. Ce qu'on perd
+  en echange : celui d'iOS monte **par-dessus** la conversation — c'est la machinerie
+  `visualViewport`, ecrite pour ca, qui recale l'app sur la partie visible.
+
+- **LA LISTE NE GARDE QUE LES RECENTS** (`telListe`). Mesure du jour : 41 agents dans 21
+  projets, **douze** avaient servi dans la journee, les vingt-neuf autres dormaient de 9
+  a 101 jours — et la colonne les dessinait tous, en-tetes de projet compris, dans
+  92 px. La liste du telephone est **a plat** (la couleur du projet passe sur la carte,
+  point en haut a gauche), **triee** : ce qui attend un accord, puis ce qui tourne, puis
+  le plus recemment utilise. **Vingt-quatre heures** et non quatre (`fresh`, `estFrais`)
+  — on rouvre l'app le lendemain matin —, **un plancher de six** pour qu'un reveil ne
+  rende pas un ecran vide, et le reste **replie** derriere « + N plus anciens », jamais
+  cache. L'agent ouvert y figure toujours.
+  L'ordre vient de **`lastPromptAt`**, que le serveur pose desormais sur chaque agent
+  (`emit`, et relu du journal par `loadHistory`) : le deduire de l'historique rejoue ne
+  marche pas, l'instantane ne portant que les conversations vivantes et etant plafonne.
+
+- **L'APP PREND TOUT L'ECRAN** (`fenPlace`, qui enveloppe `fenBornes`). La barre de
+  titre part avec : c'est la poignee qui sert a deplacer la fenetre, on ne deplace pas
+  une fenetre au pouce, et elle coutait 30 px. Seule `v2` est concernee — les carnets et
+  l'atelier gardent la leur. Les places rangees (`FENETRES`) ne sont ni lues ni
+  ecrasees : rebranche sur un grand ecran, la fenetre retrouve la sienne.
+  **La colonne des agents a du etre protegee de l'encoche** a ce moment-la : elle ne
+  figurait pas dans la liste des elements qui portent `env(safe-area-inset-top)`, la
+  barre de titre la tenant a distance jusque-la.
+
+Deux defauts mesures le meme jour, invisibles sur tout autre ecran :
+
+- **la colonne des agents passait PAR-DESSUS la conversation.** La piste de la grille
+  fait 72 px, `#agentsCol` en imposait 92 : les 20 px d'ecart recouvraient le flux sur
+  toute sa hauteur. Les deux valeurs doivent s'accorder — c'est la piste qui decide ;
+- **les deux derniers boutons de l'app tombaient hors de l'ecran.** La rangee depassait
+  le bandeau de **57 px** a 390 px, et un bouton hors cadre ne se voit pas : on croit
+  qu'il n'existe pas. Ils passent a la ligne plutot que d'etre serres a 28 px — la
+  hauteur vient de la barre de titre retiree.
+
+Et un piege de mesure : en colonne (`flex-direction:column`), **`flex:1` regle la
+hauteur, pas la largeur**. `.acard .tx` gardait donc la largeur de son contenu, et les
+trois mots du resume — qui n'ont pas de `max-width`, contrairement au nom — etiraient la
+boite au-dela de la carte : le texte sortait des deux cotes, tronque du mauvais
+(« dactyl », « eelix »). On borne la boite, pas chaque ligne.
+
 ## LA MANETTE PILOTE L'APP, PAS SEULEMENT LES JEUX (27 novembre 2026)
 
 Demande d'Antoine : « je veux que la manette permette d'utiliser l'app Headmaster. Que les
