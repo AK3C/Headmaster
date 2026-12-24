@@ -365,13 +365,26 @@ function fichierDe(rel) {
   return abs;
 }
 
-function sert(res, abs) {
+function sert(res, abs, remplace) {
   let st;
   try { st = fs.statSync(abs); } catch { return refus(res, 404, 'inconnu'); }
   if (!st.isFile()) return refus(res, 404, 'inconnu');
   const [type, cache] = TYPES[path.extname(abs).toLowerCase()] || ['application/octet-stream', 'no-store'];
+  /* LE SECRET EST POSE DANS LE HTML, PAS EN JAVASCRIPT. La page corrigeait l'adresse de
+   * son manifeste au chargement ; iOS, lui, lit le document TEL QU'IL ARRIVE pour
+   * decider quoi installer. Il recevait donc un manifeste sans secret, en deduisait une
+   * adresse de depart qui ne mene a aucune partie, et l'app posee sur l'ecran d'accueil
+   * s'ouvrait sur « ouvre d'abord le lien ». On reecrit donc a la source. */
+  if (remplace) {
+    let t;
+    try { t = fs.readFileSync(abs, 'utf8'); } catch { return refus(res, 404, 'inconnu'); }
+    for (const [de, vers] of remplace) t = t.split(de).join(vers);
+    const corps = Buffer.from(t, 'utf8');
+    res.writeHead(200, { 'content-type': type, 'cache-control': cache, 'content-length': corps.length });
+    return res.end(corps);
+  }
   res.writeHead(200, { 'content-type': type, 'cache-control': cache, 'content-length': st.size });
-  fs.createReadStream(abs).pipe(res);
+  return fs.createReadStream(abs).pipe(res);
 }
 
 function json(res, code, obj) {
@@ -555,14 +568,14 @@ function demande(req, res) {
   /* Le lien de la partie : `/lw/<secret>` sert la page du jeu. Le secret n'est pas un
    * fichier — on le compare AVANT de chercher sur le disque, sinon il faudrait un
    * dossier par partie. */
-  if (rel.replace(/\/$/, '') === SECRET) rel = 'jeu.html';
-  /* Sans le lien de la partie, il n'y a rien a montrer : il y avait ici un banc de
-     visee (`essai.html`), retire avec les modeles de visage. Une phrase vaut mieux
-     qu'un 404 nu — on tombe sur cette adresse en tapant le nom de la machine. */
-  if (!rel || rel === '/') {
-    res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' });
-    return res.end('Light Wars — il faut le lien de la partie.\n');
-  }
+  let sonSecret = false;
+  if (rel.replace(/\/$/, '') === SECRET) { rel = 'jeu.html'; sonSecret = true; }
+  /* `/lw/` SERT LE JEU, PAS UNE EXPLICATION. Il a d'abord rendu un 404, puis une page
+     « ouvre d'abord le lien » : dans une app posee sur l'ecran d'accueil, qui atterrit
+     la, ca se lit comme une panne. On sert donc le menu habituel. Sans secret, la page
+     se rabat sur ce qu'elle sait faire seule — le solo — et renvoie au lien pour le
+     reste. */
+  if (!rel || rel === '/') rel = 'jeu.html';
 
   /* LE MANIFESTE EST FABRIQUE, PAS SERVI. Son `start_url` doit mener a la PARTIE
    * (`/lw/<secret>`) et non a `/lw/`, qui sert le banc d'essai : une app installee sur
@@ -570,23 +583,31 @@ function demande(req, res) {
    * donc pas etre ecrit dans un fichier statique — il est pose ici, et seulement si le
    * visiteur l'a deja (`?s=`). Sinon le manifeste existe mais ne mene nulle part. */
   if (rel.split('?')[0] === 'app.webmanifest') {
-    const su = u.searchParams.get('s') === SECRET ? `${BASE}/${encodeURIComponent(SECRET)}` : `${BASE}/`;
+    /* PAS DE `start_url` SANS LE SECRET. Il valait `/lw/` par defaut — une adresse qui
+     * ne mene nulle part — et une app posee sur l'ecran d'accueil s'ouvrait donc sur
+     * « il faut le lien de la partie ». iOS ne garantit pas de relire le `href` qu'on
+     * modifie en JavaScript : il faut que le defaut soit INOFFENSIF. Sans `start_url`,
+     * le telephone garde l'adresse depuis laquelle on a installe, qui est la bonne. */
+    const su = u.searchParams.get('s') === SECRET ? `${BASE}/${encodeURIComponent(SECRET)}` : null;
     res.writeHead(200, { 'content-type': 'application/manifest+json; charset=utf-8', 'cache-control': 'no-store' });
-    return res.end(JSON.stringify({
+    return res.end(JSON.stringify(Object.assign({
       name: 'Light Wars', short_name: 'Light Wars',
-      start_url: su, scope: `${BASE}/`,
+    }, su ? { start_url: su } : {}, {
+      scope: `${BASE}/`,
       display: 'standalone', display_override: ['fullscreen', 'standalone'],
       orientation: 'portrait', background_color: '#06080c', theme_color: '#06080c',
       icons: [
         { src: 'icone-180.png', sizes: '180x180', type: 'image/png' },
         { src: 'icone-512.png', sizes: '512x512', type: 'image/png' },
       ],
-    }, null, 2));
+    }), null, 2));
   }
   if (req.method !== 'GET' && req.method !== 'HEAD') return refus(res, 405, 'methode');
   const abs = fichierDe(rel.replace(/^v\//, 'vendor/'));
   if (!abs) return refus(res, 400, 'chemin');
-  sert(res, abs);
+  sert(res, abs, sonSecret
+    ? [['href="app.webmanifest"', `href="app.webmanifest?s=${encodeURIComponent(SECRET)}"`]]
+    : null);
 }
 
 function ecoute() {

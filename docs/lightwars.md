@@ -634,3 +634,26 @@ Mesures, avec un haut peu sature passe a l'ombre (gain 0,3) :
 | apres | **0,94** | 0,19 |
 
 Sur photos reelles : **0,98** a l'ombre, **0,81** sous lampe chaude, le voisin a **0,20**.
+
+## L'app posee sur l'ecran d'accueil (24 decembre 2026)
+
+« Si je mets en app, ca ne marche pas » : l'app s'ouvrait ailleurs que sur la partie, et
+affichait une phrase au lieu du jeu. Deux causes, et une regle a retenir.
+
+- **LE SECRET ETAIT POSE EN JAVASCRIPT.** La page corrigeait au chargement l'adresse de
+  son `<link rel="manifest">` ; **iOS, lui, lit le document tel qu'il arrive** pour
+  decider quoi installer. Il recevait donc un manifeste sans secret. C'est le serveur qui
+  reecrit desormais la balise en servant la page (`sert(..., remplace)`).
+- **ET LE DEFAUT DU MANIFESTE ETAIT NUISIBLE** : `start_url` valait `/lw/`, une adresse
+  qui ne menait a aucune partie. Sans secret, **on n'envoie plus de `start_url` du
+  tout** — le telephone garde alors l'adresse depuis laquelle on a installe, qui est la
+  bonne.
+- **`/lw/` SERT LE MENU**, plus un message. Il a rendu un 404, puis une page « ouvre
+  d'abord le lien » : dans une app plein ecran, ca se lit comme une panne. Sans secret,
+  la page se rabat sur ce qu'elle sait faire seule — **le solo marche**, il ne demande
+  rien a personne — et « a plusieurs » dit ce qui manque.
+
+**Et ce qu'il ne faut PAS esperer d'iOS** : une app posee sur l'ecran d'accueil a son
+**propre stockage**, separe de Safari. Le lien retenu dans `localStorage` (`lw_lien`) ne
+lui est donc d'aucun secours au premier lancement — il ne sert qu'a elle-meme ensuite.
+Tout ce qui doit survivre a l'installation doit tenir dans **l'URL ou le manifeste**.

@@ -274,7 +274,11 @@ async function installable() {
   const nu = await lis('/lw/app.webmanifest');
   const avec = await lis(`/lw/app.webmanifest?s=${encodeURIComponent(SECRET)}`);
   ok('le manifeste a le bon type', /application\/manifest\+json/.test(nu.type), true);
-  ok('sans le lien, il ne mene pas a la partie', JSON.parse(nu.corps).start_url, '/lw/');
+  /* SANS LE LIEN, PAS DE `start_url` DU TOUT. Il valait `/lw/`, et le telephone posait
+     donc une app qui s'ouvrait ailleurs que sur la partie. Absent, c'est l'adresse
+     d'installation qui fait foi — celle qu'on avait sous les yeux. */
+  ok('sans le lien, aucune adresse de depart n\'est imposee',
+    Object.prototype.hasOwnProperty.call(JSON.parse(nu.corps), 'start_url'), false);
   ok('avec le lien, il ouvre la partie', JSON.parse(avec.corps).start_url, `/lw/${SECRET}`);
   const ic = JSON.parse(nu.corps).icons;
   /* Piege iOS deja paye ailleurs : une taille annoncee qui ne correspond pas au fichier
@@ -282,6 +286,15 @@ async function installable() {
   ok('une entree d\'icone par taille, et pas de maskable',
     ic.map((i) => i.sizes).join(',') + '|' + ic.some((i) => i.purpose === 'maskable'), '180x180,512x512|false');
   for (const i of ic) ok(`l'icone ${i.sizes} existe`, (await lis('/lw/' + i.src)).code, 200);
+  /* LE SECRET EST DANS LE HTML SERVI, pas pose en JavaScript : iOS lit le document tel
+     qu'il arrive pour decider quoi installer. */
+  const page = await lis(`/lw/${SECRET}`);
+  ok('la page porte son manifeste avec le lien',
+    /rel="manifest" href="app\.webmanifest\?s=/.test(page.corps), true);
+  /* ET `/lw/` SERT LE MENU, pas une explication : une app installee peut atterrir la,
+     et une phrase a la place du jeu se lit comme une panne. */
+  const racine = await lis('/lw/');
+  ok("/lw/ sert le menu du jeu", /id="bSolo"/.test(racine.corps), true);
 }
 
 const COULEUR_T = `function essaiCouleurs() {

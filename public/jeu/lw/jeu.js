@@ -23,7 +23,22 @@
  */
 
 const $ = (s) => document.querySelector(s);
-const SECRET = decodeURIComponent(location.pathname.split('/').filter(Boolean).pop() || '');
+/* Le dernier segment du chemin est le lien de la partie — sauf quand il n'y en a pas :
+   `/lw/` rend « lw », qui n'est le secret de personne. */
+const SECRET = (() => {
+  const bouts = location.pathname.split('/').filter(Boolean);
+  const dernier = decodeURIComponent(bouts.pop() || '');
+  return dernier === 'lw' ? '' : dernier;
+})();
+
+/* SANS LIEN, ON REBONDIT SUR CELUI QU'ON CONNAIT. Une app installee peut s'ouvrir sur
+   `/lw/` : si ce telephone a deja joue, son lien est encore la. (Sur iOS, une app posee
+   sur l'ecran d'accueil a son PROPRE stockage, separe de Safari — ce rebond ne vaut donc
+   que pour elle-meme, d'ou le manifeste qui porte le secret de son cote.) */
+if (!SECRET) {
+  const garde = localStorage.getItem('lw_lien');
+  if (garde && garde.startsWith('/lw/') && garde !== location.pathname) location.replace(garde);
+}
 /* LE PLUS RESSEMBLANT L'EMPORTE, ET LE SEUIL EST BAS (24 decembre 2026). Il valait 0,55
    avec une marge de 0,12 sur le second : Antoine s'est vu refuser a **0,54** — un
    centieme — sous le nom qui etait pourtant le sien. Entre le scan et la partie, la
@@ -810,6 +825,10 @@ function ecoute() {
 /* « A plusieurs » OUVRE SON ECRAN. Deplie sous les cartes, le formulaire poussait son
    bouton hors de la fenetre des que le clavier montait. */
 $('#bDuo').onclick = () => {
+  if (!SECRET) {
+    $('#errEntree').textContent = "il faut le lien de la partie — demande-le à quelqu'un qui joue";
+    return;
+  }
   ecran('ecrNom');
   setTimeout(() => $('#iNom').focus(), 150);
 };
@@ -978,6 +997,11 @@ document.addEventListener('keydown', (e) => {
 {
   const lien = document.querySelector('link[rel="manifest"]');
   if (lien && SECRET) lien.href = 'app.webmanifest?s=' + encodeURIComponent(SECRET);
+  /* ON RETIENT NOTRE PROPRE ADRESSE. Une app installee sur l'ecran d'accueil peut
+     s'ouvrir sur `/lw/` au lieu du lien de la partie — iOS ne suit pas toujours le
+     `start_url` d'un manifeste, et le lien porte un secret. `/lw/` relit cette valeur
+     et y renvoie aussitot. */
+  if (SECRET) localStorage.setItem('lw_lien', location.pathname);
 }
 
 if ('serviceWorker' in navigator) {
@@ -1009,6 +1033,8 @@ if ('serviceWorker' in navigator) {
     $('#bEntrer').disabled = false;
     $('#bSolo').disabled = false;
     $('#bDuo').disabled = false;
+    /* le solo ne demande rien a personne : il marche meme sans lien de partie */
+    if (!SECRET) $('#bDuo').classList.add('sansLien');
     requestAnimationFrame(boucle);
   } catch (e) {
     $('#chargeEntree').textContent = '';
