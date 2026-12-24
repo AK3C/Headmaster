@@ -371,3 +371,32 @@ qui ne doit pas bouger **vole le defilement a tous les autres**, et le symptome 
 - **CHAQUE ARME A SON BRUIT** : le pistolet claque (souffle aigu court + chute de
   hauteur), le fusil est plus grave et plus sec, le sniper **detonne** — 0,3 s, puis deux
   queues decalees qui font la piece. Toujours fabrique a la volee, aucun fichier.
+
+## Trois pannes du premier chargement (24 decembre 2026)
+
+- **L'APERCU DU SCAN ROGNAIT LA MOITIE DE L'IMAGE.** `#apercu` prenait la place
+  disponible (`flex:1`) — sur un telephone, un rectangle presque carre-portrait — pendant
+  que la camera rend du **paysage**. Avec `object-fit: cover`, l'echelle vaut alors
+  `max(354/640, 573/480)` : l'image est affichee a 764 px de large dans 354 px, soit
+  **54 % rognes horizontalement**, et l'on ne voit qu'un bout de tete. Aucune constante
+  ne pouvait corriger ca, chaque telephone rendant un format different : **l'apercu prend
+  desormais le format de ce que la camera renvoie** (`aspectRatio` pose en JS apres
+  `play()`), et la camera avant est demandee en **portrait** — plus de pixels sur le
+  visage.
+- **LE BOUTON PRENDRE NE REPONDAIT PAS** : le guidage detecte toutes les 120 ms et prend
+  le verrou `occupe` ; la prise, elle, ne le prenait pas. Appuyer pile pendant un
+  guidage lancait une **seconde detection sur le meme moteur** — human n'est pas
+  reentrant — et la prise echouait sur « tete non vue », ou ne faisait rien. Elle attend
+  maintenant son tour. (Symptome trompeur : au rechargement « ca marche », parce que les
+  modeles sont en cache et que le guidage ne tombe plus au meme moment.)
+- **LE MEME PRENOM REDEMANDAIT LA TETE.** Les prises vivaient dans l'objet joueur, et un
+  joueur disparait : quarante-cinq secondes sans flux — telephone verrouille, onglet
+  ferme — et il etait oublie. La memoire est desormais tenue **par prenom** (`MEMOIRE`),
+  elle survit au depart, au changement d'appareil et **au redemarrage du service** (elle
+  est ecrite dans `lightwars.json`, ecriture groupee). Changer de prenom **range** les
+  prises sous l'ancien au lieu de les jeter : le telephone qui passe de main en main
+  retrouve chacun.
+- **LE BANC ECRIVAIT DANS L'ETAT DE LA VRAIE PARTIE.** Des que la memoire est persistee,
+  deux instances qui partagent `lightwars.json` se marchent dessus : lancer le banc
+  pendant une partie en effacait les visages. D'ou `PD_LW_ETAT`, et un banc qui tire son
+  propre secret dans `/tmp`. Meme piege que le `server.js` d'essai de phone_director.

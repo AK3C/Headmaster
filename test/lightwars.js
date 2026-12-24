@@ -28,12 +28,24 @@ const ok = (titre, dit, va) => {
   console.log(`  ECHEC  ${titre}\n         dit ${JSON.stringify(dit)}`);
 };
 
+/* ETAT A PART (`PD_LW_ETAT`) : le salon d'essai tourne pendant que le vrai joue, et les
+ * deux ecrivent la memoire des visages. Sans ce deplacement, lancer le banc effacerait
+ * les tetes d'une partie en cours. */
+const ETAT_ESSAI = path.join(os.tmpdir(), 'lw-banc.json');
+try { fs.unlinkSync(ETAT_ESSAI); } catch { /* premier passage */ }
 const salon = spawn('node', [path.join(RACINE, 'bin', 'lightwars.js'), '--port', String(PORT), '--http'],
-  { stdio: 'ignore' });
+  { stdio: 'ignore', env: Object.assign({}, process.env, { PD_LW_ETAT: ETAT_ESSAI }) });
 
-/* Le salon d'essai LIT le meme `lightwars.json` que celui qui tourne : il n'y touche que
- * s'il n'existe pas, donc les deux partagent le secret et personne n'est deconnecte. */
-const SECRET = JSON.parse(fs.readFileSync(path.join(os.homedir(), '.claude', 'phone_director', 'lightwars.json'), 'utf8')).secret;
+/* Le salon d'essai tire SON propre secret dans SON fichier : on le lui laisse ecrire,
+ * puis on le relit. */
+function secretDuBanc() {
+  for (let k = 0; k < 60; k++) {
+    try { const v = JSON.parse(fs.readFileSync(ETAT_ESSAI, 'utf8')).secret; if (v) return v; } catch { /* pas encore */ }
+    const t = Date.now() + 50; while (Date.now() < t) { /* le banc n'a pas d'await ici */ }
+  }
+  throw new Error('le salon d\'essai n\'a pas ecrit son secret');
+}
+let SECRET = '';
 const poste = (route, d) => new Promise((ok) => {
   const corps = JSON.stringify(Object.assign({ secret: SECRET }, d));
   const r = require('http').request(
@@ -97,6 +109,16 @@ async function arbitrage() {
   const gens = await poste('visages', { id: a.id });
   const cible = gens.gens.find((g) => g.id === a.id);
   ok('le salon rend les prises du scan ET celles apprises', cible ? cible.descripteurs.length : 0, 4);
+
+  /* LE MEME PRENOM NE RESCANNE PAS, meme revenu d'ailleurs. Un telephone verrouille
+     quarante-cinq secondes sortait son joueur du salon, et le meme prenom repassait
+     devant la camera. La memoire est tenue par PRENOM et survit au depart. */
+  const m1 = await poste('entre', { nom: 'Memo', equipe: 'rouge' });
+  await poste('visage', { id: m1.id, descripteurs: [faux, faux, faux], couleur: [0.5] });
+  await poste('sors', { id: m1.id });
+  ok('le meme prenom revient deja pret', (await poste('entre', { nom: 'Memo', equipe: 'bleu' })).pret, true);
+  ok('la casse ne compte pas', (await poste('entre', { nom: 'MEMO', equipe: 'bleu' })).pret, true);
+  ok('un prenom jamais vu, lui, scanne', (await poste('entre', { nom: 'Inconnu', equipe: 'bleu' })).pret, false);
 
   /* On peut aussi recharger AVANT d'etre a sec : le tir suivant est alors refuse. Il
      faut avoir tire au moins une fois — un chargeur plein n'a rien a recharger. */
@@ -443,6 +465,7 @@ function dansLaPage(url, exprs, attente) {
 }
 
 setTimeout(async () => {
+  SECRET = secretDuBanc();
   await arbitrage();
   await installable();
 

@@ -21,7 +21,11 @@ const crypto = require('crypto');
 
 const RACINE = path.join(__dirname, '..', 'public', 'jeu', 'lw');
 const ETAT_DIR = path.join(os.homedir(), '.claude', 'phone_director');
-const ETAT_FICHIER = path.join(ETAT_DIR, 'lightwars.json');
+/* UN FICHIER D'ETAT DEPLACABLE. Le banc lance une seconde instance pendant que la vraie
+ * tourne : sans ca, les deux ecrivent le meme `lightwars.json` et la derniere a parler
+ * efface les visages de la partie en cours. Meme piege que le `server.js` d'essai de
+ * phone_director — il est note dans CLAUDE.md, il valait pour ici aussi. */
+const ETAT_FICHIER = process.env.PD_LW_ETAT || path.join(ETAT_DIR, 'lightwars.json');
 
 const val = (nom) => {
   const i = process.argv.indexOf(nom);
@@ -109,6 +113,63 @@ const P = {
   journal: [],             /* les dernieres touches, pour l'ecran de tout le monde */
 };
 
+/* ============================================ LA MEMOIRE DES VISAGES, PAR PRENOM ===
+ * Les prises vivaient dans l'objet joueur — et un joueur disparait : quarante-cinq
+ * secondes sans flux (telephone verrouille, app fermee) et il etait oublie, donc le meme
+ * prenom repassait par le scan. « Si on reutilise un pseudo ca bug, ca ne devrait pas
+ * redemander la tete » : c'est exactement ca.
+ *
+ * Le PRENOM est ce qui designe la personne dans ce jeu (c'est deja lui qui decide si les
+ * prises sont jetees quand le telephone change de main). La memoire est donc tenue par
+ * prenom, elle survit au depart du joueur ET au redemarrage du service — qui arrive a
+ * chaque modification du code.
+ */
+const MEMOIRE = new Map();          /* prenom en minuscules -> { descripteurs, apprises, couleur } */
+const MEM_MAX = 12;                 /* une famille, pas un annuaire */
+const cle = (nom) => String(nom || '').trim().toLowerCase();
+
+function memoriseVisage(j) {
+  if (!j || !j.nom || !j.descripteurs || !j.descripteurs.length) return;
+  MEMOIRE.delete(cle(j.nom));       /* re-poser la cle la remet en fin : les plus vieux sortent */
+  MEMOIRE.set(cle(j.nom), {
+    descripteurs: j.descripteurs, apprises: j.apprises || [], couleur: j.couleur || null,
+  });
+  while (MEMOIRE.size > MEM_MAX) MEMOIRE.delete(MEMOIRE.keys().next().value);
+  rangeMemoire();
+}
+
+function retrouveVisage(j, nom) {
+  const m = MEMOIRE.get(cle(nom));
+  if (!m) return false;
+  j.descripteurs = m.descripteurs;
+  j.apprises = m.apprises || [];
+  j.couleur = m.couleur || null;
+  return true;
+}
+
+/* Sur le disque, a cote du secret : un redemarrage du service ne doit pas renvoyer toute
+ * la famille devant la camera. L'ecriture est groupee — elle arrive a chaque prise, et
+ * une partie en pose plusieurs par minute. */
+let rangementPrevu = null;
+function rangeMemoire() {
+  if (rangementPrevu) return;
+  rangementPrevu = setTimeout(() => {
+    rangementPrevu = null;
+    try {
+      const t = {};
+      for (const [k, v] of MEMOIRE) t[k] = v;
+      fs.writeFileSync(ETAT_FICHIER, JSON.stringify({ secret: SECRET, depuis: DEPUIS, visages: t }));
+    } catch (e) { process.stderr.write(`light wars : memoire non gardee (${e.message})\n`); }
+  }, 1500);
+}
+
+let DEPUIS = new Date().toISOString();
+try {
+  const d = JSON.parse(fs.readFileSync(ETAT_FICHIER, 'utf8'));
+  DEPUIS = d.depuis || DEPUIS;
+  for (const k of Object.keys(d.visages || {})) MEMOIRE.set(k, d.visages[k]);
+} catch { /* premier demarrage */ }
+
 const maintenant = () => Date.now();
 const equipeDe = (j) => (j && j.equipe) || 'rouge';
 
@@ -143,7 +204,7 @@ function oublieLesAbsents() {
   const limite = maintenant() - 45000;
   let bouge = false;
   for (const [id, j] of P.joueurs) {
-    if (j.vu < limite) { P.joueurs.delete(id); bouge = true; }
+    if (j.vu < limite) { memoriseVisage(j); P.joueurs.delete(id); bouge = true; }
   }
   return bouge;
 }
@@ -289,10 +350,20 @@ async function api(req, res, route, u) {
       id, descripteurs: [], vies: VIES, vivant: true, touches: 0, recu: 0,
       arme: ARME_PAR_DEFAUT, munitions: CHARGEUR, renaitA: 0, rechargeA: 0, dernierTir: 0,
     };
-    /* UN AUTRE PRENOM, C'EST UNE AUTRE PERSONNE. Le telephone se passe de main en main
-     * dans une famille : garder les prises de visage du precedent reviendrait a tirer
-     * sur le nom d'avant. On les jette, et le telephone redemande le scan. */
-    if (avant && avant.nom !== nom) j.descripteurs = [];
+    /* UN AUTRE PRENOM, C'EST UNE AUTRE PERSONNE : le telephone passe de main en main, et
+     * garder les prises du precedent reviendrait a tirer sur le nom d'avant. On range
+     * donc les siennes sous SON prenom avant de les lacher — elles ne sont pas perdues,
+     * elles sont juste a quelqu'un d'autre. */
+    if (avant && avant.nom && avant.nom !== nom) {
+      memoriseVisage(avant);
+      j.descripteurs = [];
+      j.apprises = [];
+      j.couleur = null;
+    }
+    /* Et on retrouve celles de CE prenom, s'il est deja passe par la : c'est ce qui
+     * evite de rescanner apres un telephone verrouille, un onglet ferme ou un
+     * redemarrage du service. */
+    if (!j.descripteurs.length) retrouveVisage(j, nom);
     j.nom = nom;
     j.equipe = d.equipe === 'bleu' ? 'bleu' : 'rouge';
     j.vu = maintenant();
@@ -314,6 +385,8 @@ async function api(req, res, route, u) {
     /* LA COULEUR DU VETEMENT, prise en meme temps que le visage : c'est elle qui nomme
      * un joueur vu de DOS, la ou aucun visage n'est disponible. */
     joueur.couleur = Array.isArray(d.couleur) && d.couleur.length ? d.couleur : null;
+    joueur.apprises = [];
+    memoriseVisage(joueur);
     P.visagesRev++;
     /* Deux pulls identiques, et deux joueurs deviennent interchangeables de dos. On ne
      * peut pas l'empecher — on le DIT, c'est au salon de voir deux signatures a la fois. */
@@ -357,6 +430,7 @@ async function api(req, res, route, u) {
     /* On garde les plus RECENTES : une partie avance, la lumiere change, et de vieilles
      * prises ne valent pas mieux que celles de la minute qui vient de passer. */
     if (vise.apprises.length > 4) vise.apprises.shift();
+    memoriseVisage(vise);
     P.visagesRev++;
     return json(res, 200, { ok: true, apprises: vise.apprises.length });
   }
@@ -386,7 +460,12 @@ async function api(req, res, route, u) {
 
   if (route === 'lance') { lanceLaPartie(); return json(res, 200, { ok: true }); }
   if (route === 'salon') { P.phase = 'salon'; pousse(); return json(res, 200, { ok: true }); }
-  if (route === 'sors') { P.joueurs.delete(joueur.id); pousse(); return json(res, 200, { ok: true }); }
+  if (route === 'sors') {
+    memoriseVisage(joueur);
+    P.joueurs.delete(joueur.id);
+    pousse();
+    return json(res, 200, { ok: true });
+  }
 
   return json(res, 404, { ko: 'route' });
 }
