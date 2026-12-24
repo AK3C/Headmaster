@@ -41,29 +41,28 @@ Reels et Shorts avant de dessiner la page. DM, stories et abonnements restent la
       <b>Sur l'ecran d'accueil</b> : une icone chacun.</li>
 </ol>
 
+<p class="note"><b>Que des regles, rien d'autre.</b> Ni commentaire (<code>!</code>),
+ni ligne vide, ni accent : AdGuard compile la liste entiere d'un bloc, et une seule
+ligne qu'il n'arrive pas a lire fait tomber <b>toutes</b> les autres sans rien dire.
+C'est ce qui colle a tout ce qu'on a vu — une regle seule marchait, un bloc commente
+n'a jamais rien fait.</p>
+
 <h2><span class="p" style="background:var(--ig)"></span>Instagram</h2>
-<pre id="ig"><span class="c">! tout lien qui contient reel (onglet, profil, vignette)</span>
-instagram.com##a[href*="reel"]
-<span class="c">! et tout element etiquete Reels, quelle que soit la langue :
-! c'est l'etiquette qui porte le mot, le lien peut ne pas exister</span>
+<pre id="ig">instagram.com##a[href*="reel"]
 instagram.com##[aria-label*="eels"]</pre>
 <div class="bar"><button data-c="ig">Copier Instagram</button></div>
 
 <h2><span class="p" style="background:var(--yt)"></span>YouTube</h2>
-<pre id="yt"><span class="c">! l'onglet Shorts et tout lien qui y mene</span>
-youtube.com##a[href="/shorts"]
-youtube.com##a[href*="/shorts/"]
-<span class="c">! les elements etiquetes Shorts (barre du bas, menu, en-tete de rayon)</span>
+<pre id="yt">youtube.com##a[href*="/shorts/"]
 youtube.com##[aria-label="Shorts"]
 youtube.com##[title="Shorts"]
 youtube.com##[is-shorts]
-<span class="c">! les rayons et vignettes, par leur nom de balise</span>
-youtube.com##ytm-reel-shelf-renderer
-youtube.com##ytd-reel-shelf-renderer
+youtube.com##grid-shelf-view-model
 youtube.com##ytm-shorts-lockup-view-model
 youtube.com##ytm-shorts-lockup-view-model-v2
-youtube.com##ytd-reel-video-renderer
-youtube.com##grid-shelf-view-model</pre>
+youtube.com##ytm-reel-shelf-renderer
+youtube.com##ytd-reel-shelf-renderer
+youtube.com##ytd-reel-video-renderer</pre>
 <div class="bar"><button data-c="yt">Copier YouTube</button>
 <button class="ghost" data-c="tout">Tout copier</button></div>
 
@@ -111,6 +110,16 @@ qui n'est pas celle que je crois. Icones restees : AdGuard jette les selecteurs
 d'attribut, et seul <b>Orion</b> (navigateur gratuit de Kagi, il fait tourner le vrai
 uBlock Origin) viendra a bout de Reels et Shorts.</p>
 
+<h2><span class="p" style="background:var(--yt)"></span>La regle d'essai qui ne ment pas</h2>
+<p class="note">Mesure du 24 decembre 2026 sur <b>m.youtube.com/results?search_query=moto</b>,
+navigateur reel : le rayon de Shorts y est un <code>grid-shelf-view-model</code>, et
+chaque vignette un <code>ytm-shorts-lockup-view-model</code>. Ces noms-la sont donc
+justes aujourd'hui. Colle cette ligne <b>seule</b>, cherche « moto » sur m.youtube.com :
+le rayon de Shorts doit disparaitre. S'il part, la liste complete echoue pour une
+question de format, pas de selecteur.</p>
+<pre id="mesure">youtube.com##grid-shelf-view-model</pre>
+<div class="bar"><button data-c="mesure">Copier la mesure</button></div>
+
 <p class="note">Si un rayon de Shorts revient (YouTube renomme ses balises), appuie
 longuement dessus dans AdGuard &gt; <b>Bloquer l'element</b> : il ajoute la regle tout
 seul, et tu me l'envoies pour que je la range ici.</p>
@@ -119,7 +128,7 @@ l'ecran d'accueil ; ces regles-la ne sont pas du JavaScript, c'est Safari qui le
 applique. Si l'icone laisse quand meme passer un Short, ouvre le site dans Safari.</p>
 
 <script>
-  var SRC = { ig: 'ig', yt: 'yt', essai: 'essai', brut: 'brut', attr: 'attr' };
+  var SRC = { ig: 'ig', yt: 'yt', essai: 'essai', brut: 'brut', attr: 'attr', mesure: 'mesure' };
   function texte(id){ return document.getElementById(id).innerText.trim(); }
   document.querySelectorAll('button').forEach(function (b) {
     b.onclick = function () {
