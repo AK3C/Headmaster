@@ -301,28 +301,18 @@ const COULEUR_T = `function essaiCouleurs() {
       { part: 'rightShoulder', position: [20, 100], score: 0.8 },
       { part: 'leftHip', position: [70, 200], score: 0.8 },
       { part: 'rightHip', position: [30, 200], score: 0.8 }] }).map(Math.round)),
-    plusDeMenton: typeof torseSousLaTete === 'undefined',
-    /* le guidage du haut : c'est la LARGEUR D'EPAULES qui dit la distance */
-    hautTropPres: (() => {
-      const c2 = { width: 100 };
-      const ep = (dx) => largeurEpaules({ keypoints: [
-        { part: 'leftShoulder', position: [50 + dx / 2, 10], score: 0.8 },
-        { part: 'rightShoulder', position: [50 - dx / 2, 10], score: 0.8 }] }, c2);
-      return ep(80) >= EPAULES_MIN && ep(80) <= EPAULES_MAX;
+    /* LE REPLI : torse deduit de la tete. Il ne vaut que borne — on verifie qu'une tete
+       posee en haut donne une zone DANS l'image, et qu'une tete qui remplit le cadre
+       (le selfie serre de decembre) n'en donne pas d'utilisable. */
+    replHaut: (() => {
+      const c2 = { width: 480, height: 640 };
+      const z = torseSousLaTete([170, 40, 140, 170], c2);
+      return z[0] >= 0 && z[1] + z[3] <= c2.height && z[3] > 40;
     })(),
-    hautTropLoin: (() => {
-      const c2 = { width: 100 };
-      const ep = largeurEpaules({ keypoints: [
-        { part: 'leftShoulder', position: [55, 10], score: 0.8 },
-        { part: 'rightShoulder', position: [45, 10], score: 0.8 }] }, c2);
-      return ep >= EPAULES_MIN && ep <= EPAULES_MAX;
-    })(),
-    hautBon: (() => {
-      const c2 = { width: 100 };
-      const ep = largeurEpaules({ keypoints: [
-        { part: 'leftShoulder', position: [65, 10], score: 0.8 },
-        { part: 'rightShoulder', position: [35, 10], score: 0.8 }] }, c2);
-      return ep >= EPAULES_MIN && ep <= EPAULES_MAX;
+    replSerre: (() => {
+      const c2 = { width: 480, height: 640 };
+      const z = torseSousLaTete([0, 60, 480, 560], c2);
+      return z[3] < 10;        /* plus de place sous le menton : rien a lire */
     })(),
     tetePosee: dansLaBoite([40, 10, 20, 20], [0, 0, 100, 400]),
     teteDehors: dansLaBoite([400, 10, 20, 20], [0, 0, 100, 400]),
@@ -552,10 +542,10 @@ setTimeout(async () => {
   ok('le torse se prend entre les epaules et les hanches', g.torse, '[31,110,38,80]');
   /* La reference se prend desormais AVEC LA MEME FONCTION que le jeu : il ne reste
      aucune seconde facon de viser un torse, donc aucun ecart possible entre les deux. */
-  ok('plus aucune prise de torse deduite du visage', g.plusDeMenton, true);
-  ok('trop pres, le guidage dit de reculer', g.hautTropPres, false);
-  ok('trop loin, il dit d\'approcher', g.hautTropLoin, false);
-  ok('a la bonne distance, il laisse prendre', g.hautBon, true);
+  /* Le haut se lit par les epaules quand movenet voit un corps ; sinon sous le menton —
+     mais BORNE, et seulement s'il reste de la place sous la tete. */
+  ok('tete en haut : le torse deduit tient dans l\'image', g.replHaut, true);
+  ok('tete qui remplit le cadre : rien a lire dessous', g.replSerre, true);
   ok('une tete posee dans un corps lui appartient', g.tetePosee, true);
   ok('une tete a cote, non', g.teteDehors, false);
   ok('les deux promeneurs sont vus', cps.corps, 2);

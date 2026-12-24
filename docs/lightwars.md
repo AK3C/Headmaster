@@ -446,13 +446,17 @@ jeu, plus rien ne correspondait.
 
 Corrections :
 
-- **une etape de plus, « Ton haut »**, prise de LOIN : on recule jusqu'a voir ses
-  epaules, et la reference est calculee par `torseDuCorps` — **la fonction meme que le
-  jeu utilisera**. Il ne reste aucune seconde facon de viser un torse, donc aucun ecart
-  possible. Le guidage mesure la **largeur d'epaules** en part de l'image (16 % a 62 %) :
-  c'est elle qui dit « recule » ou « approche », pas la taille d'une tete.
-- **deux prises, et on garde le MINIMUM case par case** : une tache de lumiere sur l'une
-  gonfle une couleur, c'est la plus sobre qui decrit le vetement (puis on renormalise).
+- **une etape de plus, « Ton haut »**, prise de LOIN, bras tendu, la tete en haut de
+  l'image. Au declic, une detection complete : si movenet voit un corps, le torse est lu
+  par `torseDuCorps` — **la fonction meme que le jeu utilisera** ; sinon il est pris sous
+  le menton, borne.
+- **PAS DE GUIDAGE, et c'est une correction, pas une facilite.** Une premiere version
+  mesurait la largeur d'epaules a chaque image pour dire « recule » / « approche ». Deux
+  raisons de l'abandonner, aucune corrigeable : chaque mesure coute **2,4 s** (movenet
+  redimensionne lui-meme l'image — la reduire a 320x240 ne gagne rien, mesure faite), et
+  surtout, **une fois recule assez loin pour qu'on voie le buste, le bouton n'est plus a
+  portee de main**. Deux reperes dessines (tete en haut, t-shirt dans le grand cadre) et
+  une consigne qu'on lit une fois valent mieux qu'un guidage qui arrive apres coup.
 - **`signatureCouleur` refuse une zone majoritairement hors cadre**. C'est le garde-fou
   general : sans lui, n'importe quel futur cadrage hasardeux rendrait une signature
   silencieusement fausse, au lieu de dire non.

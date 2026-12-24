@@ -289,12 +289,20 @@ function torseDuCorps(corps) {
   return [bx + bl * 0.25, by + bh * 0.22, bl * 0.5, bh * 0.3];
 }
 
-/* LA REFERENCE SE PREND COMME ON LA RELIRA. Il y avait ici un `torseSousLaTete` qui
-   deduisait le torse de la boite du visage, au scan : deux facons differentes de viser
-   le meme vetement, et elles ne tombaient pas au meme endroit. En selfie serre, celle-la
-   visait carrement hors du cadre. Le haut se prend desormais avec `torseDuCorps`, par
-   les epaules et les hanches — exactement ce que fait le jeu quand il regarde un
-   adversaire. */
+/* LE TORSE DEDUIT DE LA TETE — un REPLI, pas la methode principale. Le jeu lit le torse
+   entre les epaules et les hanches, et la prise du haut fait pareil quand movenet voit
+   un corps. Mais movenet ne voit pas toujours, et il ne faut pas renvoyer l'utilisateur
+   recommencer pour ca : a defaut, le torse est sous le menton, large comme deux tetes.
+   La regle qui a coute cher en decembre : **ca ne vaut que si la zone est dans
+   l'image** — en selfie serre elle tombait dehors, et `signatureCouleur` le refuse
+   maintenant (c'est lui, le garde-fou, pas ce calcul-ci). */
+function torseSousLaTete(box, canvas) {
+  const [x, y, l, h] = box;
+  const cx = x + l / 2;
+  const large = Math.min(l * 2.1, canvas.width);
+  const haut = Math.min(h * 1.5, canvas.height - (y + h * 1.1));
+  return [Math.max(0, cx - large / 2), y + h * 1.1, large, Math.max(0, haut)];
+}
 
 /* TOUT LE MONDE est compare, coequipiers et joueurs tombes compris — c'est ce qui
    permet de dire « ce n'est personne » au lieu de prendre un inconnu pour l'adversaire
@@ -870,97 +878,66 @@ $('#bPrise').onclick = async () => {
   $('#bPrise').disabled = false;
 };
 
-/* ====================================== LE HAUT, PRIS COMME EN JEU ===
- * Le guidage ne cherche plus un visage mais un CORPS : il faut voir les deux epaules, et
- * d'assez loin pour qu'elles tiennent dans l'image. C'est la seule facon d'obtenir une
- * reference comparable a ce que le jeu lira sur un adversaire — meme detecteur, meme
- * zone, meme maniere de compter les couleurs.
+/* ============================================ LE HAUT, EN UNE PRISE ===
+ * Pas de guidage. Il y en a eu un, par articulations, et il a echoue pour deux raisons
+ * qui ne se corrigeaient pas : chaque mesure coute 2,4 s (movenet redimensionne lui-meme
+ * l'image, la reduire ne change rien), et une fois recule assez loin pour qu'on voie le
+ * buste, **le bouton n'est plus a portee de main**. Une consigne qu'on lit une fois —
+ * bras tendu, tete en haut — et un seul declic.
+ *
+ * C'est au MOMENT DU DECLIC qu'on paie la bonne mesure : une detection complete, corps
+ * et visage. Si movenet voit un corps, le torse est lu entre les epaules et les hanches,
+ * exactement comme le jeu le lira sur un adversaire ; sinon il est pris sous le menton.
  */
-const EPAULES_MIN = 0.16;   /* part de la largeur d'image : en dessous, on est trop loin */
-const EPAULES_MAX = 0.62;   /* au-dessus, on est colle a l'objectif et le torse sort du cadre */
-let hauts = [];
-let dernierCorps = null;
-
-function largeurEpaules(corps, canvas) {
-  const pt = (n) => (corps.keypoints || []).find((k) => k.part === n);
-  const g = pt('leftShoulder'), d = pt('rightShoulder');
-  if (!g || !d || g.score < 0.3 || d.score < 0.3) return 0;
-  return Math.abs(g.position[0] - d.position[0]) / canvas.width;
-}
-
-async function guideLeHaut() {
-  if (ETAPE !== 'haut' || hauts.length >= 2) return;
-  const V = $('#vHaut');
-  if (!occupe && V.videoWidth) {
-    occupe = true;
-    let r = null;
-    try { r = await human.detect(V); } catch { /* image suivante */ }
-    occupe = false;
-    const corps = (r?.body || []).sort((a, b) => b.box[2] - a.box[2])[0];
-    const part = corps ? largeurEpaules(corps, V) : 0;
-    const bon = part >= EPAULES_MIN && part <= EPAULES_MAX;
-    dernierCorps = bon ? corps : null;
-    $('#cadreBuste').classList.toggle('ok', bon);
-    $('#consigneH').textContent = !corps || !part ? 'mets-toi en face, épaules visibles'
-      : part > EPAULES_MAX ? 'recule encore'
-        : part < EPAULES_MIN ? 'approche un peu'
-          : (hauts.length === 0 ? 'parfait — prends' : 'tourne-toi un peu, et prends');
-    $('#bPriseH').disabled = !bon;
-  }
-  setTimeout(guideLeHaut, 130);
-}
-
 async function ouvreLeHaut() {
-  hauts = [];
-  for (let i = 0; i < 2; i++) $('#h' + i).classList.remove('plein');
-  /* ici c'est le CORPS qu'on cherche, pas la tete : l'inverse de l'ecran d'avant */
-  human.config.face.enabled = false;
+  human.config.face.enabled = true;
   human.config.body.enabled = true;
+  $('#errHaut').textContent = '';
   ecran('ecrHaut');
   try { camSelfie = await camera($('#vHaut'), 'user'); } catch (e) { $('#errHaut').textContent = e.message; }
-  guideLeHaut();
 }
 
 $('#bPriseH').onclick = async () => {
   const V = $('#vHaut');
   $('#bPriseH').disabled = true;
-  $('#errHaut').textContent = '';
-  for (let k = 0; occupe && k < 60; k++) await new Promise((r) => setTimeout(r, 25));
+  $('#errHaut').textContent = 'on regarde…';
+  for (let k = 0; occupe && k < 80; k++) await new Promise((r) => setTimeout(r, 25));
   occupe = true;
   try {
+    if (!V.videoWidth) throw new Error('caméra pas prête');
     const c = document.createElement('canvas');
     c.width = V.videoWidth; c.height = V.videoHeight;
     const ctx = c.getContext('2d', { willReadFrequently: true });
     ctx.drawImage(V, 0, 0);
     const r = await human.detect(c);
     const corps = (r?.body || []).sort((a, b) => b.box[2] - a.box[2])[0];
-    if (!corps || !largeurEpaules(corps, c)) throw new Error('épaules non vues — recule un peu');
-    const sig = signatureCouleur(ctx, torseDuCorps(corps));
-    if (!sig) throw new Error('haut non lisible — recadre-toi');
-    hauts.push(sig);
-    bip(880, 0.06);
-    $('#h' + (hauts.length - 1)).classList.add('plein');
-    if (hauts.length >= 2) {
-      /* case par case, la plus petite des deux : une tache de lumiere sur une prise
-         gonfle une couleur, et c'est la plus sobre qui decrit le vetement. */
-      const couleur = hauts[0].map((_, i) => Math.min(hauts[0][i], hauts[1][i]));
-      const somme = couleur.reduce((a, b) => a + b, 0) || 1;
-      const rep = await envoie('visage', { descripteurs: prises, couleur: couleur.map((v) => +(v / somme).toFixed(4)) });
-      coupe(camSelfie); camSelfie = null;
-      human.config.face.enabled = false;
-      human.config.body.enabled = true;
-      if (rep.sosie) annonce(rep.sosie + ' est habillé pareil', '#e0a33a');
-      rejoinsLaPartie(VUE);
-    }
+    const tete = (r?.face || []).sort((a, b) => b.box[2] - a.box[2])[0];
+    let sig = corps ? signatureCouleur(ctx, torseDuCorps(corps)) : null;
+    if (!sig && tete) sig = signatureCouleur(ctx, torseSousLaTete(tete.box, c));
+    if (!sig) throw new Error('on ne voit pas ton haut — recule et remets ta tête en haut');
+    const rep = await envoie('visage', { descripteurs: prises, couleur: sig });
+    bip(880, 0.07);
+    coupe(camSelfie); camSelfie = null;
+    human.config.face.enabled = false;
+    human.config.body.enabled = true;
+    if (rep.sosie) annonce(rep.sosie + ' est habillé pareil', '#e0a33a');
+    rejoinsLaPartie(VUE);
   } catch (e) { $('#errHaut').textContent = e.message; }
   occupe = false;
   $('#bPriseH').disabled = false;
 };
 
-$('#bRefaireH').onclick = () => {
-  hauts = [];
-  for (let i = 0; i < 2; i++) $('#h' + i).classList.remove('plein');
-  guideLeHaut();
+/* On repart de la tete : il faut rouvrir SON ecran et SA camera — remettre les pastilles
+   a zero ne suffit pas, on resterait devant le mauvais apercu. */
+$('#bRefaireH').onclick = async () => {
+  coupe(camSelfie); camSelfie = null;
+  prises = [];
+  for (let i = 0; i < 3; i++) $('#p' + i).classList.remove('plein');
+  human.config.face.enabled = true;
+  human.config.body.enabled = false;
+  ecran('ecrVisage');
+  try { camSelfie = await camera($('#vSelfie'), 'user'); } catch (e) { $('#errVisage').textContent = e.message; }
+  guideLaPrise();
 };
 
 $('#bRefaire').onclick = () => {

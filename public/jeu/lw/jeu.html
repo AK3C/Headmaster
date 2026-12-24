@@ -216,11 +216,29 @@
             border-radius:16px; overflow:hidden; background:#000; margin:0 auto 12px; }
   #apercuH video { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; transform:scaleX(-1); }
   /* un cadre LARGE et bas : ce qu'on veut voir, c'est un buste, pas une tete */
-  #cadreBuste { position:absolute; left:50%; top:54%; width:74%; height:52%;
-                transform:translate(-50%,-50%); border:2px dashed #ffffff55; border-radius:18px; }
-  #cadreBuste.ok { border-color:var(--ok); border-style:solid; }
-  #consigneH { position:absolute; left:0; right:0; bottom:12px; text-align:center;
+  /* Deux reperes, et c'est tout le guidage : la tete en haut, le t-shirt dans le grand
+     cadre. Ils ne mesurent rien — ils disent ou se mettre. */
+  #cadreBuste { position:absolute; left:50%; top:62%; width:78%; height:44%;
+                transform:translate(-50%,-50%); border:2px dashed var(--ok); border-radius:18px; }
+  #repereTete { position:absolute; left:50%; top:17%; transform:translate(-50%,-50%);
+                width:30%; aspect-ratio:3/4; border:2px dashed #ffffff66; border-radius:50%;
+                display:flex; align-items:center; justify-content:center;
+                font:600 11px/1 inherit; color:#ffffffaa; letter-spacing:1px; }
+  #consigneH { position:absolute; left:0; right:0; bottom:30px; text-align:center;
                font:700 17px/1 inherit; text-shadow:0 1px 8px #000; }
+  /* UNE JAUGE PLUTOT QU'UN MOT : la mesure arrive toutes les quelques dixiemes de
+     seconde, et un texte qui bascule entre « approche » et « recule » fait surcorriger.
+     La barre montre OU l'on est dans la plage, et la zone verte, ou il faut etre. */
+  #jaugeH { position:absolute; left:14%; right:14%; bottom:14px; height:6px; border-radius:3px;
+            background:#ffffff26; }
+  #jaugeH i { position:absolute; top:0; bottom:0; border-radius:3px; background:#36c08a55; }
+  #jaugeH b { position:absolute; top:-4px; width:14px; height:14px; margin-left:-7px;
+              border-radius:50%; background:#fff; box-shadow:0 1px 6px #000; transition:left .18s; }
+  /* le retardateur : recule, on ne peut plus atteindre le bouton */
+  #compteH { position:absolute; inset:0; display:flex; align-items:center; justify-content:center;
+             font:800 86px/1 inherit; color:#fff; text-shadow:0 4px 24px #000; pointer-events:none;
+             opacity:0; }
+  #compteH.on { opacity:1; animation:bat 1s ease-in-out infinite; }
   #apercu video { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; transform:scaleX(-1); }
   #cadreTete { position:absolute; left:50%; top:50%; width:58%; aspect-ratio:3/4; transform:translate(-50%,-50%);
                border:2px dashed #ffffff55; border-radius:50%; }
@@ -302,14 +320,19 @@
      sous le menton en selfie serre, elle visait hors du cadre. -->
 <section id="ecrHaut" class="ecran">
   <h1>Ton haut</h1>
-  <div class="sous">Recule jusqu'à voir tes épaules. C'est ta couleur qui te désignera en jeu, même de dos.</div>
+  <div class="sous">Bras tendu, le plus loin possible, ta tête en haut de l'image — on veut voir ton
+    t-shirt. C'est sa couleur qui te désignera en jeu, même de dos.</div>
   <div id="apercuH"><video id="vHaut" playsinline muted autoplay></video>
+    <!-- Deux reperes plutot qu'un guidage : la tete en haut, le t-shirt dans le grand
+         cadre. Le guidage par articulations coutait 2,4 s par mesure (movenet redimensionne
+         lui-meme, le reduire n'y change rien) et, une fois recule, le bouton n'etait plus
+         a portee de main. Une consigne qu'on lit une fois vaut mieux. -->
+    <div id="repereTete">tête ici</div>
     <div id="cadreBuste"></div>
-    <div id="consigneH">recule un peu</div></div>
-  <div class="prises"><i id="h0"></i><i id="h1"></i></div>
+  </div>
   <div class="err" id="errHaut"></div>
-  <button id="bPriseH" class="p" disabled>PRENDRE</button>
-  <button id="bRefaireH" class="fin">recommencer</button>
+  <button id="bPriseH" class="p">PRENDRE</button>
+  <button id="bRefaireH" class="fin">revenir à ma tête</button>
 </section>
 
 <section id="ecrSalon" class="ecran">
