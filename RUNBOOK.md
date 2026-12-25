@@ -140,6 +140,14 @@ Ouvrir l'URL affichee dans un navigateur connecte au tailnet, autoriser.
 > Verifier : `openssl s_client -connect 127.0.0.1:8787 ... | openssl x509 -noout -issuer`
 > doit dire **Let's Encrypt**, pas `CN=phone-director`.
 
+**Tailscale SSH est actif** (25 decembre 2026, `sudo tailscale set --ssh`) : depuis
+n'importe quelle machine du tailnet, `ssh ubuntu@pd-cloud` entre **sans clef** — c'est
+tailscaled qui prend le port 22 de l'adresse du tailnet, pas sshd, et l'identite est
+celle du tailnet (confirmation dans le navigateur la premiere fois, valable ~12 h). Un
+ordinateur neuf n'a donc plus rien a poser dans `authorized_keys` : il suffit qu'il
+rejoigne le tailnet. La clef reste la seule voie par l'**IP publique** (port 22, ouvert)
+— c'est le secours si le tailnet tombe, ne pas la retirer.
+
 ### 3.6 Demarrer et verifier
 
 ```bash
