@@ -83,6 +83,18 @@ const TYPES = {
  * la page, et tout ce qui compte les equipes la parcourt. */
 const EQUIPES = ['rouge', 'bleu', 'violet'];
 
+/* ================================================= LES MINES ===
+ * Une par joueur, posee sur sa position. En poser une seconde AMORCE la premiere : trois
+ * secondes de sursis pendant lesquelles ceux qui sont dans le rayon sont prevenus et
+ * peuvent courir. Au bout, qui est encore dessus meurt d'un coup — pas une vie, toutes.
+ *
+ * LE GPS N'A PAS LA PRECISION DE CE RAYON, et c'est assume : on previent donc LARGE (si
+ * l'on ne peut pas exclure d'etre dedans, on alerte) et l'on ne TUE que sur la meilleure
+ * estimation. Mieux vaut courir pour rien que mourir sans avoir ete prevenu.
+ */
+const MINE_RAYON = 3;      /* metres */
+const MINE_DELAI = 3000;   /* ms de sursis, une fois amorcee */
+
 const VIES = 3;            /* trois touches et on repart */
 const RENAISSANCE = 7000;  /* ms d'attente avant de revenir, et d'invulnerabilite */
 const DUREE = 6 * 60 * 1000;
@@ -115,6 +127,7 @@ const P = {
   debut: 0,
   fin: 0,
   flux: new Set(),
+  mines: [],              /* { de, lat, lon, amorceeA } — au plus une dormante par joueur */
   visagesRev: 0,          /* change des qu'une tete est posee ou apprise : les telephones relisent */
   journal: [],             /* les dernieres touches, pour l'ecran de tout le monde */
 };
@@ -233,12 +246,15 @@ function teinteDe(couleur) {
 }
 
 function vue() {
+  const maintenantVue = maintenant();
   const joueurs = [...P.joueurs.values()].map((j) => ({
     id: j.id, nom: j.nom, equipe: j.equipe, vies: j.vies, vivant: j.vivant,
     touches: j.touches, recu: j.recu, pret: !!j.couleur,
     munitions: j.munitions, renaitA: j.renaitA || 0, rechargeA: j.rechargeA || 0, vu: j.vu,
     arme: j.arme || ARME_PAR_DEFAUT, absent: !!j.partiA, teinte: teinteDe(j.couleur),
     ou: j.ou || null,
+    danger: dangerDe(j, maintenantVue),
+    mine: P.mines.some((m) => m.de === j.id && !m.amorceeA),
   }));
   /* LE SCORE SE COMPTE SUR LES TOUCHES DONNEES, pas sur les touches recues. L'ancien
    * calcul attribuait a « l'autre equipe » ce qu'un joueur avait encaisse : avec deux
@@ -298,6 +314,59 @@ function oublieLesAbsents() {
   return bouge;
 }
 
+const enRad = (d) => (d * Math.PI) / 180;
+
+function metresEntre(a, b) {
+  const R = 6371000;
+  const dLat = enRad(b.lat - a.lat), dLon = enRad(b.lon - a.lon);
+  const x = Math.sin(dLat / 2) ** 2
+    + Math.cos(enRad(a.lat)) * Math.cos(enRad(b.lat)) * Math.sin(dLon / 2) ** 2;
+  return 2 * R * Math.asin(Math.min(1, Math.sqrt(x)));
+}
+
+/* Le sursis de chacun : le plus court delai parmi les mines amorcees dont on ne peut
+ * PAS exclure qu'on soit dedans. C'est l'alerte, donc on prend large (on retranche la
+ * marge du GPS) : etre prevenu pour rien ne coute qu'une course. */
+function dangerDe(j, t) {
+  if (!j.ou || !j.vivant) return 0;
+  let reste = 0;
+  for (const m of P.mines) {
+    if (!m.amorceeA) continue;
+    const d = metresEntre(j.ou, m) - (j.ou.prec || 100);
+    if (d > MINE_RAYON) continue;
+    const r = Math.max(0, m.amorceeA + MINE_DELAI - t);
+    if (!reste || r < reste) reste = r;
+  }
+  return reste;
+}
+
+/* L'explosion, elle, ne prete aucune marge a personne : on meurt sur la meilleure
+ * estimation, sinon une imprecision de dix metres tuerait toute la piece. */
+function explosions() {
+  const t = maintenant();
+  const parties = P.mines.filter((m) => m.amorceeA && t >= m.amorceeA + MINE_DELAI);
+  if (!parties.length) return false;
+  P.mines = P.mines.filter((m) => !parties.includes(m));
+  for (const m of parties) {
+    const poseur = P.joueurs.get(m.de);
+    for (const j of P.joueurs.values()) {
+      if (!j.vivant || !j.ou) continue;
+      if (metresEntre(j.ou, m) > MINE_RAYON) continue;
+      j.vies = 0;
+      j.vivant = false;
+      j.renaitA = t + RENAISSANCE;
+      j.recu++;
+      if (poseur && poseur.id !== j.id && poseur.equipe !== j.equipe) poseur.touches++;
+      P.journal.push({
+        t, equipe: poseur ? poseur.equipe : null,
+        texte: poseur && poseur.id === j.id ? `${j.nom} saute sur sa propre mine`
+          : `${j.nom} saute sur la mine${poseur ? ' de ' + poseur.nom : ''}`,
+      });
+    }
+  }
+  return true;
+}
+
 function finDePartie(raison) {
   P.phase = 'fin';
   P.journal.push({ t: maintenant(), texte: raison });
@@ -321,11 +390,21 @@ function tic() {
 }
 setInterval(tic, 1000);
 
+/* LES MINES BATTENT PLUS VITE QUE LE RESTE. Un sursis de trois secondes verifie une fois
+ * par seconde, c'est jusqu'a une seconde d'erreur sur l'explosion — un tiers du delai.
+ * Ce battement-ci ne pousse que s'il se passe quelque chose. */
+setInterval(() => {
+  if (P.phase !== 'partie') return;
+  if (explosions()) pousse();
+  else if (P.mines.some((m) => m.amorceeA)) pousse();
+}, 250);
+
 function lanceLaPartie() {
   P.debut = maintenant();
   P.fin = P.debut + DUREE;
   P.phase = 'partie';
   P.journal = [];
+  P.mines = [];
   for (const j of P.joueurs.values()) {
     j.vies = VIES; j.vivant = true; j.touches = 0; j.recu = 0;
     j.arme = j.arme || ARME_PAR_DEFAUT;
@@ -548,6 +627,21 @@ async function api(req, res, route, u) {
       quand: maintenant(),
     };
     return json(res, 200, { ok: true });
+  }
+
+  /* POSER. On ne garde qu'une mine dormante par joueur : poser la suivante amorce la
+   * precedente, ce qui donne a la fois le piege et le declencheur. */
+  if (route === 'mine') {
+    if (P.phase !== 'partie' || !joueur.vivant) return json(res, 200, { ok: false, ignore: 'pas maintenant' });
+    if (!joueur.ou) return json(res, 400, { ko: 'sans position, pas de mine' });
+    const t = maintenant();
+    let amorcee = false;
+    for (const m of P.mines) {
+      if (m.de === joueur.id && !m.amorceeA) { m.amorceeA = t; amorcee = true; }
+    }
+    P.mines.push({ de: joueur.id, lat: joueur.ou.lat, lon: joueur.ou.lon, amorceeA: 0 });
+    pousse();
+    return json(res, 200, { ok: true, amorcee });
   }
 
   if (route === 'tir') return json(res, 200, arbitre(joueur, String(d.cible || '')));

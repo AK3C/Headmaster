@@ -140,6 +140,36 @@ async function arbitrage() {
   /* b est a terre (elimine plus haut) : lui peut */
   ok('a terre, on choisit', (await poste('arme', { id: b.id, arme: 'sniper' })).arme, 'sniper');
 
+  /* LES MINES — teste ICI, partie en cours : le salon les refuse ailleurs, et c'est
+     voulu (on ne mine pas un salon). Une par joueur ; en poser une seconde AMORCE la
+     premiere, trois secondes de sursis, puis tout ce qui est dans trois metres meurt
+     d'un coup. Le GPS n'a pas cette precision — d'ou une alerte LARGE (on retranche la
+     marge du telephone) et une explosion qui, elle, ne prete de marge a personne.
+     LE POSEUR EST UN JOUEUR A PART : il saute sur sa propre mine, c'est le jeu, mais
+     un mort ne peut plus tirer et les controles suivants s'en trouveraient fausses. */
+  const mineur = await poste('entre', { nom: 'Mineur', equipe: 'rouge' });
+  const pres = await poste('entre', { nom: 'Pres', equipe: 'bleu' });
+  const loin = await poste('entre', { nom: 'Loin', equipe: 'bleu' });
+  for (const j of [mineur, pres, loin]) await poste('visage', { id: j.id, couleur: teinte });
+  ok('sans position, pas de mine', (await poste('mine', { id: mineur.id })).ko, 'sans position, pas de mine');
+  await poste('ou', { id: mineur.id, lat: 43.7, lon: 5.18, prec: 2 });
+  await poste('ou', { id: pres.id, lat: 43.700012, lon: 5.18, prec: 2 });   /* ~1,3 m */
+  await poste('ou', { id: loin.id, lat: 43.7005, lon: 5.18, prec: 2 });     /* ~55 m */
+  ok('la premiere mine se pose', (await poste('mine', { id: mineur.id })).amorcee, false);
+  ok('la seconde amorce la premiere', (await poste('mine', { id: mineur.id })).amorcee, true);
+  const sursis = await premierEtat('');
+  const vu = (e, nom) => (e.joueurs || []).find((j) => j.nom === nom) || {};
+  ok('celui qui est dessus est prevenu', vu(sursis, 'Pres').danger, (v) => v > 1500 && v <= 3000);
+  ok('celui d\'en face, non', vu(sursis, 'Loin').danger, 0);
+  ok('et le poseur garde sa seconde mine', vu(sursis, 'Mineur').mine, true);
+  await new Promise((r) => setTimeout(r, 3600));
+  const apres = await premierEtat('');
+  ok('passe le sursis, il saute', vu(apres, 'Pres').vivant, false);
+  ok('toutes ses vies d\'un coup, pas une', vu(apres, 'Pres').vies, 0);
+  ok('celui d\'en face est indemne', vu(apres, 'Loin').vivant, true);
+  ok('et le poseur saute avec, s\'il est reste dessus', vu(apres, 'Mineur').vivant, false);
+  for (const j of [mineur, pres, loin]) await poste('sors', { id: j.id });
+
   /* On peut aussi recharger AVANT d'etre a sec : le tir suivant est alors refuse. Il
      faut avoir tire au moins une fois — un chargeur plein n'a rien a recharger. */
   await new Promise((r) => setTimeout(r, 450));
@@ -614,6 +644,17 @@ function dansLaPage(url, exprs, attente) {
  * l'ecran de la photo sur « on regarde… », parce que `human` attendait un fichier
  * absent. Ca se verifie dans le TEXTE du fichier — c'est la seule facon d'attraper une
  * ligne qui ne s'execute que sur un ecran precis. */
+/* `font: 700 13px/1.3 inherit` EST INVALIDE, et silencieusement. Dans le raccourci
+ * `font`, la derniere valeur est une FAMILLE de police : `inherit` n'en est pas une, et
+ * le navigateur jette alors la declaration ENTIERE — poids, taille, interligne compris.
+ * Vingt-six regles de la page etaient dans ce cas ; ca ne s'est vu que le jour ou l'une
+ * d'elles demandait 64 px (le compte a rebours d'une mine, affiche en 16). */
+function cssSansRaccourciInvalide() {
+  const t = fs.readFileSync(path.join(RACINE, 'public', 'jeu', 'lw', 'jeu.html'), 'utf8');
+  const mauvaises = (t.match(/font:[^;{}]*inherit\s*;/g) || []).length;
+  ok('aucun raccourci `font` ne finit par `inherit`', mauvaises, 0);
+}
+
 function sourceSansVisage() {
   for (const f of ['jeu.js', 'robots.js', 'armes.js']) {
     const t = fs.readFileSync(path.join(RACINE, 'public', 'jeu', 'lw', f), 'utf8');
@@ -625,6 +666,7 @@ function sourceSansVisage() {
 setTimeout(async () => {
   SECRET = secretDuBanc();
   sourceSansVisage();
+  cssSansRaccourciInvalide();
   await arbitrage();
   await installable();
 

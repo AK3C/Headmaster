@@ -185,6 +185,13 @@ function glisse(de, vers, duree, type, vol) {
 const sonTir = () => { glisse(1150, 170, 0.16, 'sawtooth', 0.17); souffle(0.09, 2600, 0.1); };
 const sonTouche = () => { bip(880, 0.06); setTimeout(() => bip(1480, 0.12, 'square', 0.12), 60); };
 const sonRecu = () => { glisse(300, 70, 0.32, 'sawtooth', 0.2); souffle(0.22, 700, 0.12); };
+/* Deux notes alternees, fort : on l'entend en courant, dos a l'ecran. */
+const sonAlarme = () => {
+  for (let k = 0; k < 3; k++) {
+    setTimeout(() => { bip(1046, 0.12, 'square', 0.16); }, k * 320);
+    setTimeout(() => { bip(784, 0.12, 'square', 0.16); }, k * 320 + 160);
+  }
+};
 const sonVide = () => { souffle(0.05, 3800, 0.09); setTimeout(() => souffle(0.04, 2600, 0.07), 70); };
 const sonCharge = () => {
   souffle(0.05, 1500, 0.1);
@@ -739,6 +746,7 @@ async function tire() {
 
 /* --------------------------------------------------------------- l'ecran de la partie */
 let viesVues = null;
+let dangerVu = false;
 let rechargeVue = 0;
 
 /* L'ANIMATION DE RECHARGE EST LOCALE. Le salon n'envoie un etat qu'au changement et une
@@ -804,6 +812,23 @@ function dessineJeu() {
   $('#muns').classList.toggle('sec', moi.munitions <= Math.ceil(A.chargeur / 4));
   $('#feu').disabled = !moi.vivant || moi.munitions <= 0;
   rechargeEnCours(moi);
+  /* L'ALERTE DE MINE vient du salon : lui seul connait toutes les positions, et le
+     compte a rebours doit etre le meme pour tout le monde. */
+  const bM = $('#mine');
+  if (bM) {
+    bM.classList.toggle('posee', !!moi.mine);
+    bM.disabled = !moi.vivant;
+  }
+  const alerte = $('#alerteMine');
+  if (alerte) {
+    const danger = moi.danger || 0;
+    alerte.classList.toggle('on', danger > 0 && moi.vivant);
+    if (danger > 0) {
+      $('#mineTemps').textContent = Math.max(1, Math.ceil(danger / 1000));
+      if (!dangerVu) { sonAlarme(); if (navigator.vibrate) navigator.vibrate([120, 80, 120, 80, 200]); }
+    }
+    dangerVu = danger > 0;
+  }
   const bR = $('#recharger');
   if (bR) {
     const plein = moi.munitions >= A.chargeur;
@@ -1134,6 +1159,19 @@ $('#bRejouer').onclick = async () => {
 $('#feu').addEventListener('pointerdown', (e) => { e.preventDefault(); tire(); });
 $('#recharger').addEventListener('pointerdown', (e) => { e.preventDefault(); recharge(); });
 $('#viser').addEventListener('pointerdown', (e) => { e.preventDefault(); vise(); });
+$('#mine').addEventListener('pointerdown', (e) => { e.preventDefault(); poseMine(); });
+
+/* On pose la mine ou l'on se trouve : c'est le salon qui le sait, puisque c'est lui qui
+   recoit nos positions. Sans position, pas de mine — et il le dit. */
+async function poseMine() {
+  if (typeof ROBO !== 'undefined' && ROBO.on) return;     /* pas de mines contre les robots */
+  try {
+    const r = await envoie('mine');
+    if (r.ignore) return;
+    bip(300, 0.08, 'square', 0.12);
+    annonce(r.amorcee ? 'MINE AMORCÉE' : 'mine posée', '#e0a33a');
+  } catch (e) { annonce(e.message, '#8b97a8'); }
+}
 
 /* Le zoom est NUMERIQUE : on agrandit l'image recue, on ne demande rien a l'objectif.
    La detection, elle, continue de travailler sur l'image ENTIERE — ce qui est hors du

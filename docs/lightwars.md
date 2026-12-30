@@ -748,3 +748,33 @@ voisins.
 Verification au banc : a 10 m dans l'axe on vise, a 100 m non, dans le dos a 50 m non —
 mais avec un GPS a 60 m de marge, a quatre metres, ou sur une position d'il y a une
 minute, **on ne tranche plus**.
+
+## Les mines (30 decembre 2026)
+
+Une par joueur, posee **sur sa propre position** (bouton a gauche du FEU). En poser une
+seconde **amorce** la premiere : trois secondes de sursis pendant lesquelles ceux qui
+sont dans le rayon sont prevenus, puis tout ce qui se trouve dans **trois metres** meurt
+d'un coup — toutes ses vies, pas une.
+
+- **L'ARBITRE EST LE SALON**, comme pour les touches : il connait toutes les positions,
+  et le compte a rebours doit etre le meme pour tout le monde. Un telephone ne decide
+  pas qu'il a survecu.
+- **LE GPS N'A PAS LA PRECISION DE CE RAYON, et c'est assume** : on previent **large**
+  (on retranche du calcul la marge annoncee par le telephone — si l'on ne peut pas
+  exclure d'etre dedans, on alerte) mais on ne **tue** que sur la meilleure estimation,
+  sans preter de marge a personne. Mieux vaut courir pour rien que mourir sans avoir ete
+  prevenu ; l'inverse ferait sauter toute la piece a chaque explosion.
+- **LES MINES BATTENT A 250 ms**, pas a la seconde comme le reste : un sursis de trois
+  secondes verifie une fois par seconde, c'est jusqu'a un tiers du delai d'erreur.
+- **Le poseur saute avec**, s'il est reste dessus — et le banc le verifie.
+- L'alerte prend **tout l'ecran** avec son decompte et une alarme a deux notes : on la
+  recoit en courant, dos a l'ecran, et elle ne dure que trois secondes.
+- Pas de mines en **solo** : il n'y a personne a piéger.
+
+**Et un bug de style, trouve en regardant la capture** : `font: 800 64px/1 inherit` est
+**invalide**. Dans le raccourci `font`, la derniere valeur est une FAMILLE de police ;
+`inherit` n'en est pas une, et le navigateur jette la declaration **entiere** — poids,
+taille et interligne compris. **Vingt-six regles** de la page etaient dans ce cas depuis
+le debut : ca ne se voyait pas tant que les tailles demandees restaient proches des 16 px
+par defaut, et ca a saute aux yeux le jour ou l'une d'elles demandait 64. Le banc lit
+desormais la feuille de style pour que ca ne revienne pas.

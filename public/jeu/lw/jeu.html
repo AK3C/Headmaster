@@ -54,9 +54,9 @@
           border:1px solid #1e2835; border-radius:16px; margin:0; position:relative; overflow:hidden; }
   .mode:before { content:''; position:absolute; left:0; top:0; bottom:0; width:4px; background:var(--rouge); }
   .mode:nth-child(2):before { background:var(--bleu); }
-  .mode b { display:block; font:800 17px/1.2 inherit; letter-spacing:1px; }
-  .mode i { display:block; font:400 13px/1.5 inherit; font-style:normal; color:var(--ink2); }
-  .mode u { display:block; font:600 11px/1.6 inherit; text-decoration:none; color:#5d6a7a; letter-spacing:.5px; }
+  .mode b { display:block; font-weight:800; font-size:17px; line-height:1.2; letter-spacing:1px; }
+  .mode i { display:block; font-weight:400; font-size:13px; line-height:1.5; font-style:normal; color:var(--ink2); }
+  .mode u { display:block; font-weight:600; font-size:11px; line-height:1.6; text-decoration:none; color:#5d6a7a; letter-spacing:.5px; }
   .mode:disabled { opacity:.4; }
   .mode.sansLien { opacity:.55; }
   .mode.sansLien u { color:#e0a33a; }
@@ -69,7 +69,7 @@
   .camp.r { border-top-color:var(--rouge) } .camp.b { border-top-color:var(--bleu) }
   .camp.v { border-top-color:var(--violet) }
   .camp h2 em { font-size:13px; }
-  .camp h2 { font:700 11px/1 inherit; letter-spacing:1px; margin:2px 0 10px; color:var(--ink2);
+  .camp h2 { font-weight:700; font-size:11px; line-height:1; letter-spacing:1px; margin:2px 0 10px; color:var(--ink2);
              display:flex; justify-content:space-between; gap:4px; }
   .camp em { font-style:normal; color:var(--ink); }
   .camp .gens li { padding:7px 8px; background:#121a24; border-left:0; font-size:13px; gap:6px; }
@@ -87,9 +87,9 @@
   .bilan .sous { font-size:26px; font-weight:700; color:var(--ink); margin-bottom:10px;
                  font-variant-numeric:tabular-nums; }
   input { width:100%; min-height:54px; border:1px solid #27313e; border-radius:13px; background:#0e1520;
-          color:var(--ink); padding:0 14px; font:17px inherit; margin-bottom:12px; }
+          color:var(--ink); padding:0 14px; font-size:17px; margin-bottom:12px; }
   button { min-height:54px; border:0; border-radius:13px; background:#1b2430; color:var(--ink);
-           font:600 16px/1 inherit; width:100%; margin-top:10px; }
+           font-weight:600; font-size:16px; line-height:1; width:100%; margin-top:10px; }
   button.p { background:#2f6df0; }
   button.r { background:var(--rouge); } button.b { background:var(--bleu); } button.v { background:var(--violet); }
   button:disabled { opacity:.4; }
@@ -114,9 +114,9 @@
   #hautJeu { position:absolute; top:0; left:0; right:0; padding:calc(env(safe-area-inset-top) + 10px) 14px 14px;
              background:linear-gradient(#000c,#0000); display:flex; justify-content:space-between; align-items:flex-start; }
   #scores { display:flex; align-items:baseline; gap:6px; }
-  .sc { font:700 24px/1 inherit; font-variant-numeric:tabular-nums; }
+  .sc { font-weight:700; font-size:24px; line-height:1; font-variant-numeric:tabular-nums; }
   .tiret { color:#55606e; }
-  #chrono { font:600 17px/1 inherit; color:var(--ink2); font-variant-numeric:tabular-nums; }
+  #chrono { font-weight:600; font-size:17px; line-height:1; color:var(--ink2); font-variant-numeric:tabular-nums; }
   #basJeu { position:absolute; left:0; right:0; bottom:0; padding:14px 18px calc(env(safe-area-inset-bottom) + 18px);
             background:linear-gradient(#0000,#000d); }
   /* LA VIE SE LIT SANS LA CHERCHER. Premiere version : trois traits de 26 x 7 px dans un
@@ -135,6 +135,15 @@
   #peril.on { opacity:1; animation:peur 1.6s ease-in-out infinite; }
   @keyframes peur { 0%,100% { opacity:.55 } 50% { opacity:1 } }
   #flash.mal { background:var(--rouge); }
+  #alerteMine { position:absolute; inset:0; display:none; flex-direction:column;
+                align-items:center; justify-content:center; pointer-events:none;
+                background:radial-gradient(circle at 50% 50%, #e0a33a00 30%, #c0433acc 100%); }
+  #alerteMine.on { display:flex; animation:alarme .5s steps(2) infinite; }
+  @keyframes alarme { 0%,100% { opacity:1 } 50% { opacity:.55 } }
+  #alerteMine b { font-weight:800; font-size:34px; line-height:1; letter-spacing:6px; text-shadow:0 2px 12px #000; }
+  #alerteMine span { font-weight:800; font-size:64px; line-height:1.1; font-variant-numeric:tabular-nums;
+                     text-shadow:0 2px 14px #000; }
+  #alerteMine i { font-weight:700; font-size:18px; line-height:1; font-style:normal; letter-spacing:4px; }
   #ligneVie { display:flex; align-items:baseline; gap:8px; margin-bottom:6px; }
   /* Les munitions passent DEVANT l'arme, avec de quoi se detacher d'elle : dans un coin
      ou les deux cohabitent, un chiffre sans fond devient illisible des qu'il tombe sur
@@ -142,21 +151,23 @@
   #muns { position:absolute; right:14px; bottom:calc(env(safe-area-inset-bottom) + 100px);
           text-align:right; pointer-events:none; padding:6px 10px 4px; border-radius:12px;
           background:linear-gradient(90deg,#0b0f1400,#0b0f14cc 35%); text-shadow:0 2px 10px #000; }
-  #armeNom { font:700 11px/1 inherit; letter-spacing:3px; color:var(--ink2); margin-bottom:4px; }
-  #muns b { font:800 40px/1 inherit; font-variant-numeric:tabular-nums; }
-  #muns s { font:700 15px/1 inherit; text-decoration:none; color:var(--ink2); margin-left:4px; }
+  #armeNom { font-weight:700; font-size:11px; line-height:1; letter-spacing:3px; color:var(--ink2); margin-bottom:4px; }
+  #muns b { font-weight:800; font-size:40px; line-height:1; font-variant-numeric:tabular-nums; }
+  #muns s { font-weight:700; font-size:15px; line-height:1; text-decoration:none; color:var(--ink2); margin-left:4px; }
   #muns.sec b { color:var(--rouge); }
   #balles { font-variant-numeric:tabular-nums; }
-  #perdu { color:var(--rouge); font:700 13px/1 inherit; opacity:0; transition:opacity .2s; }
+  #perdu { color:var(--rouge); font-weight:700; font-size:13px; line-height:1; opacity:0; transition:opacity .2s; }
   #perdu.on { opacity:1; }
   #actions { display:flex; gap:10px; align-items:stretch; }
-  #feu { flex:1; height:88px; border-radius:44px; background:var(--rouge); font:800 20px/1 inherit; letter-spacing:1px; margin:0; }
+  #feu { flex:1; height:88px; border-radius:44px; background:var(--rouge); font-weight:800; font-size:20px; line-height:1; letter-spacing:1px; margin:0; }
   #recharger { width:88px; flex:0 0 88px; height:88px; border-radius:44px; margin:0; background:#1b2430;
                color:var(--ink); display:flex; align-items:center; justify-content:center; }
   #recharger.pleine { opacity:.35; }
   #recharger.besoin { background:#3a2f17; color:#ffd27a; animation:batt 1.1s ease-in-out infinite; }
-  #viser { width:72px; flex:0 0 72px; height:88px; border-radius:36px; margin:0; background:#1b2430;
+  #viser, #mine { width:68px; flex:0 0 68px; height:88px; border-radius:34px; margin:0; background:#1b2430;
            color:var(--ink2); display:flex; align-items:center; justify-content:center; }
+  #mine.posee { background:#3a2f17; color:#ffd27a; }
+  #feu { font-size:18px; }
   #viser.on { background:#15301f; color:var(--ok); box-shadow:inset 0 0 0 2px #36c08a55; }
   /* La lunette : une vignette sombre et deux arcs. Le trou reste GRAND — un vrai
      masque circulaire cacherait les adversaires qu'on cherche justement a reperer. */
@@ -204,12 +215,12 @@
   #chargeurJauge { position:absolute; left:0; top:0; bottom:0; width:0%; background:#e0a33a;
                    border-radius:7px; }
   #chargeurMot { position:absolute; inset:0; display:flex; align-items:center; justify-content:center;
-                 font:700 12px/1 inherit; letter-spacing:2px; color:var(--ink);
+                 font-weight:700; font-size:12px; line-height:1; letter-spacing:2px; color:var(--ink);
                  text-shadow:0 1px 4px #000, 0 0 2px #000; }
   /* la vie des autres, posee au-dessus de leur corps */
   #etiquettes { position:absolute; inset:0; pointer-events:none; }
   .eti { position:absolute; transform:translate(-50%,-100%); text-align:center; white-space:nowrap; }
-  .eti b { display:block; font:700 13px/1.3 inherit; text-shadow:0 1px 6px #000, 0 0 3px #000; }
+  .eti b { display:block; font-weight:700; font-size:13px; line-height:1.3; text-shadow:0 1px 6px #000, 0 0 3px #000; }
   .eti span { display:inline-flex; gap:3px; }
   .eti i { width:16px; height:5px; border-radius:3px; background:#ffffff33; box-shadow:0 1px 4px #000a; }
   .eti.r b { color:#ff7a70 } .eti.b b { color:#7fa9ff } .eti.v b { color:#c3a4ff }
@@ -217,20 +228,20 @@
   .eti.v i.plein { background:var(--violet) }
   .eti.mort { opacity:.45; }
   #feu:disabled { background:#2a323c; }
-  #mot { position:absolute; left:0; right:0; top:46%; text-align:center; font:800 30px/1.2 inherit;
+  #mot { position:absolute; left:0; right:0; top:46%; text-align:center; font-weight:800; font-size:30px; line-height:1.2;
          text-shadow:0 2px 12px #000; pointer-events:none; opacity:0; }
   #mot.on { animation:mo 1.1s ease-out; }
   @keyframes mo { 0%{opacity:0;transform:scale(.8)} 15%{opacity:1;transform:scale(1)} 70%{opacity:1} 100%{opacity:0} }
   #mort { position:absolute; inset:0; background:#6d1510e6; display:none; align-items:center; justify-content:center;
-          flex-direction:column; font:800 28px/1.3 inherit; text-align:center; padding:18px;
+          flex-direction:column; font-weight:800; font-size:28px; line-height:1.3; text-align:center; padding:18px;
           overflow-y:auto; }
   #renait { font-size:17px; font-weight:600; margin:8px 0 22px; opacity:.85; }
   #choixArmes { display:flex; flex-direction:column; gap:9px; width:min(420px,100%); }
   .carteArme { text-align:left; padding:12px 15px; min-height:0; margin:0; border-radius:14px;
                background:#0e1520cc; border:1px solid #ffffff1f; }
-  .carteArme b { display:block; font:800 15px/1.2 inherit; letter-spacing:1.5px; }
-  .carteArme i { display:block; font:400 12px/1.5 inherit; font-style:normal; color:#c9d3e0; }
-  .carteArme u { display:block; font:600 11px/1.5 inherit; text-decoration:none; color:#93a1b3; }
+  .carteArme b { display:block; font-weight:800; font-size:15px; line-height:1.2; letter-spacing:1.5px; }
+  .carteArme i { display:block; font-weight:400; font-size:12px; line-height:1.5; font-style:normal; color:#c9d3e0; }
+  .carteArme u { display:block; font-weight:600; font-size:11px; line-height:1.5; text-decoration:none; color:#93a1b3; }
   .carteArme.sel { background:#16243a; border-color:#5a8ae0; }
   #mort.on { display:flex; }
   #journal { position:absolute; right:14px; top:92px; text-align:right; font-size:12px; color:#ffffffb0; line-height:1.7; }
@@ -256,9 +267,9 @@
   #repereTete { position:absolute; left:50%; top:17%; transform:translate(-50%,-50%);
                 width:30%; aspect-ratio:3/4; border:2px dashed #ffffff66; border-radius:50%;
                 display:flex; align-items:center; justify-content:center;
-                font:600 11px/1 inherit; color:#ffffffaa; letter-spacing:1px; }
+                font-weight:600; font-size:11px; line-height:1; color:#ffffffaa; letter-spacing:1px; }
   #consigneH { position:absolute; left:0; right:0; bottom:30px; text-align:center;
-               font:700 17px/1 inherit; text-shadow:0 1px 8px #000; }
+               font-weight:700; font-size:17px; line-height:1; text-shadow:0 1px 8px #000; }
   /* UNE JAUGE PLUTOT QU'UN MOT : la mesure arrive toutes les quelques dixiemes de
      seconde, et un texte qui bascule entre « approche » et « recule » fait surcorriger.
      La barre montre OU l'on est dans la plage, et la zone verte, ou il faut etre. */
@@ -269,7 +280,7 @@
               border-radius:50%; background:#fff; box-shadow:0 1px 6px #000; transition:left .18s; }
   /* le retardateur : recule, on ne peut plus atteindre le bouton */
   #compteH { position:absolute; inset:0; display:flex; align-items:center; justify-content:center;
-             font:800 86px/1 inherit; color:#fff; text-shadow:0 4px 24px #000; pointer-events:none;
+             font-weight:800; font-size:86px; line-height:1; color:#fff; text-shadow:0 4px 24px #000; pointer-events:none;
              opacity:0; }
   #compteH.on { opacity:1; animation:bat 1s ease-in-out infinite; }
   .prises { display:flex; gap:8px; justify-content:center; margin-bottom:10px; }
@@ -385,6 +396,9 @@
     </div>
     <div id="etiquettes"></div>
     <div id="journal"></div>
+    <!-- L'ALERTE. Elle prend tout l'ecran parce qu'on la recoit en courant, et qu'elle
+         ne dure que trois secondes : un bandeau discret serait vu trop tard. -->
+    <div id="alerteMine"><b>MINE</b><span id="mineTemps">3</span><i>BOUGE</i></div>
     <div id="mort" class="">
       <div>À TERRE</div>
       <div id="renait">retour dans 7 s</div>
@@ -409,6 +423,14 @@
         <!-- LE MODE VISE : l'image grossit, un cadre de lunette apparait, et le
              reticule devient plus fin. Sur une cible a cinq metres, un degre d'ecart se
              paie — le zoom rend ce degre visible. -->
+        <!-- LA MINE : posee sur sa propre position, une seule a la fois. En poser une
+             seconde amorce la premiere — c'est le piege ET le declencheur. -->
+        <button id="mine" aria-label="poser une mine">
+          <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true">
+            <circle cx="12" cy="13" r="6" fill="none" stroke="currentColor" stroke-width="2"/>
+            <path d="M12 7V3M7.5 8.5 5 6M16.5 8.5 19 6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+          </svg>
+        </button>
         <button id="viser" aria-label="viser">
           <svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true">
             <circle cx="12" cy="12" r="7.5" fill="none" stroke="currentColor" stroke-width="2"/>
