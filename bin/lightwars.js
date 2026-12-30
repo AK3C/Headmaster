@@ -689,6 +689,23 @@ async function api(req, res, route, u) {
     return json(res, 200, { id, pret: !!j.couleur, vue: vue() });
   }
 
+  /* CE QUE LES TELEPHONES ONT REELLEMENT ENVOYE. Quand « les coordonnees ne changent
+   * pas », il n'y a que trois possibilites — le telephone n'envoie rien, il envoie
+   * toujours la meme chose, ou l'affichage ne se rafraichit pas — et aucune ne se
+   * distingue depuis l'ecran. Ce journal les separe en une lecture. */
+  if (route === 'journal-ou') {
+    return json(res, 200, {
+      joueurs: [...P.joueurs.values()].map((j) => ({
+        nom: j.nom,
+        recues: j.ouRecues || 0,
+        dernieres: (j.ouJournal || []).map((o) => ({
+          il_y_a: Math.round((maintenant() - o.t) / 100) / 10,
+          lat: +o.lat.toFixed(6), lon: +o.lon.toFixed(6), prec: Math.round(o.prec),
+        })),
+      })),
+    });
+  }
+
   if (!joueur) return json(res, 403, { ko: 'entre d\'abord' });
 
   if (route === 'visage') {
@@ -745,6 +762,10 @@ async function api(req, res, route, u) {
       cap: n(d.cap),
       quand: maintenant(),
     };
+    /* on garde les six dernieres, avec leur heure : c'est ce qui dit si le telephone
+       repete la meme position ou s'il ne parle plus du tout */
+    joueur.ouRecues = (joueur.ouRecues || 0) + 1;
+    joueur.ouJournal = (joueur.ouJournal || []).concat([{ t: maintenant(), lat, lon, prec: joueur.ou.prec }]).slice(-6);
     return json(res, 200, { ok: true });
   }
 

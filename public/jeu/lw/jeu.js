@@ -1001,6 +1001,12 @@ function dessineJeu() {
     bM.classList.toggle('sansGps', !moi.ou);
     bM.disabled = !moi.vivant;
   }
+  /* LE PANNEAU SE REFAIT A CHAQUE ETAT RECU, pas seulement apres une detection. Il
+     n'etait redessine que dans la boucle de vision, donc au mieux une fois toutes les
+     deux secondes — et jamais du tout si la camera ou la detection s'arretait. Des
+     coordonnees qui ne bougent pas peuvent n'etre qu'un affichage qui ne se refait
+     plus : il faut eliminer cette possibilite-la pour pouvoir lire les deux autres. */
+  if (DIAG) panneauDiag([], GENS, -1);
   const alerte = $('#alerteMine');
   if (alerte) {
     const danger = moi.danger || 0;

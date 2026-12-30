@@ -964,3 +964,26 @@ Trois lecons, dans l'ordre d'importance :
   vides. Permission refusee, position indisponible et delai depasse donnaient le meme
   ecran muet. Le panneau dit maintenant « suivi ARRETE · refusé », et compte les mesures
   recues — c'est ce qui separe « le capteur ne bouge pas » de « on ne recoit rien ».
+
+## Savoir ce que le telephone envoie vraiment (30 decembre 2026)
+
+Apres trois corrections successives, les coordonnees restaient figees — et chaque fois
+j'avais corrige une cause plausible sans pouvoir verifier laquelle agissait. Quand « les
+coordonnees ne changent pas », il n'y a pourtant que **trois** possibilites :
+
+1. le telephone **n'envoie rien** ;
+2. il envoie **toujours la meme chose** (le capteur ne se rafraichit pas) ;
+3. l'**affichage** ne se refait plus.
+
+Aucune ne se distingue depuis l'ecran. D'ou deux ajouts :
+
+- **`GET /lw/api/journal-ou?s=<secret>`** : les six dernieres positions recues par joueur,
+  avec leur age et le nombre total. Lisible **pendant** une partie, depuis n'importe ou,
+  sans toucher au telephone. C'est ce qui separe (1) de (2).
+- **le panneau se refait a chaque etat recu** (dans `dessineJeu`), et non plus seulement
+  apres une detection reussie — il n'etait redessine que dans la boucle de vision, donc
+  au mieux une fois toutes les deux secondes, et **jamais** si la camera ou la detection
+  s'arretait. C'etait (3), et il fallait l'eliminer pour pouvoir lire les deux autres.
+
+**Lecon** : quand une correction « plausible » ne change rien **trois fois de suite**,
+le probleme n'est pas la correction — c'est qu'on ne mesure pas. Instrumenter d'abord.
