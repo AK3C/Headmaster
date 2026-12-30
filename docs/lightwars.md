@@ -987,3 +987,29 @@ Aucune ne se distingue depuis l'ecran. D'ou deux ajouts :
 
 **Lecon** : quand une correction « plausible » ne change rien **trois fois de suite**,
 le probleme n'est pas la correction — c'est qu'on ne mesure pas. Instrumenter d'abord.
+
+## La position arrivait, elle n'etait jamais DIFFUSEE (30 decembre 2026)
+
+Quatre corrections plausibles n'avaient rien change ; le journal (`api/journal-ou`) a
+tranche en une lecture : le telephone envoyait **quinze positions, toutes les trois
+secondes, toutes differentes**. Tout marchait — sauf la derniere etape.
+
+**`POST api/ou` enregistrait la position sans jamais appeler `pousse()`.** Les ecrans ne
+recevaient donc un etat que lorsque AUTRE CHOSE le declenchait (un tir, une mine, un
+changement de vie). En situation calme, aucun flux ne partait et chaque telephone restait
+sur le dernier etat connu. « Les coordonnees ne changent pas » etait **exact**, et le
+capteur n'y etait pour rien — pas plus que le cache, le suivi passif ou le chemin de
+demarrage, corriges tour a tour pour rien.
+
+La diffusion est **groupee** : la route pose un drapeau (`P.aPousser`), et le battement
+de 250 ms envoie un seul etat pour toutes les positions arrivees entre-temps — sinon
+chaque joueur declencherait un envoi complet toutes les trois secondes. Elle vaut aussi
+**au salon** : c'est la qu'on verifie son GPS avant de lancer.
+
+Deux lecons :
+
+- **ecrire une donnee et la diffuser sont deux actes**, et rien dans le code ne le
+  rappelait : toutes les autres routes de ce fichier finissent par `pousse()`, celle-ci
+  l'avait simplement oublie. Une route qui modifie l'etat partage doit le dire.
+- **le panneau affiche six decimales** : a cinq, un deplacement d'un metre ne se voit
+  pas bouger. C'est au sixieme chiffre que vit le bruit du GPS.

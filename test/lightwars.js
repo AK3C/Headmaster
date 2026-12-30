@@ -143,6 +143,19 @@ async function arbitrage() {
   /* b est a terre (elimine plus haut) : lui peut */
   ok('a terre, on choisit', (await poste('arme', { id: b.id, arme: 'sniper' })).arme, 'sniper');
 
+  /* UNE POSITION RECUE DOIT ETRE DIFFUSEE. La route l'enregistrait sans jamais la
+     pousser dans le flux : le salon avait bien quinze positions toutes differentes (le
+     journal le montrait), mais aucun ecran ne les voyait — « les coordonnees ne changent
+     pas » etait exact, et le capteur n'y etait pour rien. */
+  await poste('ou', { id: a.id, lat: 43.6, lon: 5.1, prec: 7 });
+  await new Promise((r) => setTimeout(r, 500));
+  const vuA = ((await premierEtat('')).joueurs || []).find((j) => j.id === a.id) || {};
+  await poste('ou', { id: a.id, lat: 43.60004, lon: 5.1, prec: 7 });
+  await new Promise((r) => setTimeout(r, 500));
+  const vuB = ((await premierEtat('')).joueurs || []).find((j) => j.id === a.id) || {};
+  ok('le flux porte la position', vuA.ou && +vuA.ou.lat.toFixed(5), 43.6);
+  ok('et la suivante y arrive aussi', vuB.ou && +vuB.ou.lat.toFixed(5), 43.60004);
+
   /* LES MINES — teste ICI, partie en cours : le salon les refuse ailleurs, et c'est
      voulu (on ne mine pas un salon). Une par joueur ; en poser une seconde AMORCE la
      premiere, trois secondes de sursis, puis tout ce qui est dans trois metres meurt

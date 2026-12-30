@@ -148,6 +148,7 @@ const P = {
   debut: 0,
   fin: 0,
   flux: new Set(),
+  aPousser: false,        /* une position vient d'arriver : a diffuser au prochain battement */
   mines: [],              /* { de, lat, lon, amorceeA } — au plus une dormante par joueur */
   visagesRev: 0,          /* change des qu'une tete est posee ou apprise : les telephones relisent */
   journal: [],             /* les dernieres touches, pour l'ecran de tout le monde */
@@ -504,7 +505,12 @@ function amorcePar(t) {
 }
 
 setInterval(() => {
-  if (P.phase !== 'partie') return;
+  if (P.phase !== 'partie') {
+    /* meme au salon, une position fraiche doit arriver aux ecrans : c'est la qu'on
+       verifie son GPS avant de lancer */
+    if (P.aPousser) { P.aPousser = false; pousse(); }
+    return;
+  }
   const t = maintenant();
   if (amorcePar(t)) pousse();
   /* On retient OU CHACUN ETAIT quand il a ete prevenu : c'est le point de depart de sa
@@ -515,7 +521,8 @@ setInterval(() => {
     if (!d && !P.mines.some((m) => m.amorceeA)) j.ouAlerte = null;
   }
   if (explosions()) pousse();
-  else if (P.mines.some((m) => m.amorceeA)) pousse();
+  else if (P.mines.some((m) => m.amorceeA) || P.aPousser) pousse();
+  P.aPousser = false;
 }, 250);
 
 function lanceLaPartie() {
@@ -766,6 +773,14 @@ async function api(req, res, route, u) {
        repete la meme position ou s'il ne parle plus du tout */
     joueur.ouRecues = (joueur.ouRecues || 0) + 1;
     joueur.ouJournal = (joueur.ouJournal || []).concat([{ t: maintenant(), lat, lon, prec: joueur.ou.prec }]).slice(-6);
+    /* ET ON LE DIT AUX AUTRES. Cette route enregistrait la position sans jamais la
+     * DIFFUSER : les telephones recevaient bien leurs mesures au salon, le journal le
+     * montrait — quinze positions, toutes differentes — mais aucun flux ne partait, donc
+     * chaque ecran restait sur le dernier etat qu'autre chose avait declenche. « Les
+     * coordonnees ne changent pas » etait exact, et le capteur n'y etait pour rien.
+     * On marque, et le battement des mines diffuse : regrouper evite un envoi complet
+     * par joueur et par mesure. */
+    P.aPousser = true;
     return json(res, 200, { ok: true });
   }
 

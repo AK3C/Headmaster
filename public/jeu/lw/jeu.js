@@ -756,7 +756,9 @@ function panneauDiag(sigs, gens, iVise) {
        secondes, voire negatif. */
     const age = Math.max(0, Math.round(((VUE.maintenant || 0) - moi.ou.quand) / 1000));
     const depuis = ouDernier ? Math.round((Date.now() - ouDernier) / 1000) : null;
-    lignes.push(`<b>gps</b> ${moi.ou.lat.toFixed(5)}, ${moi.ou.lon.toFixed(5)}`
+    /* SIX DECIMALES : a cinq, un deplacement d'un metre ne se voit pas bouger — c'est
+       au sixieme chiffre que vit le bruit du GPS, et c'est lui qu'on veut lire. */
+    lignes.push(`<b>gps</b> ${moi.ou.lat.toFixed(6)}, ${moi.ou.lon.toFixed(6)}`
       + ` <span class="mou">±${Math.round(moi.ou.prec)} m`
       + `${typeof moi.ou.cap === 'number' ? ` · cap ${Math.round(moi.ou.cap)}°` : ' · sans cap'}</span>`
       + `<br><b></b><span class="${age > 10 ? 'non' : 'mou'}">envoyé il y a ${age} s</span>`
