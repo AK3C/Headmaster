@@ -544,8 +544,16 @@ const COULEUR_T = `function essaiCouleurs() {
          position, filtre d'angle. Des coordonnees figees ou une marge de vingt metres
          expliquent la moitie des surprises, encore faut-il les voir. */
       const gpsEnTete = /^gps/i.test(document.querySelector('#panDiag').textContent.trim());
+      /* ON VA CHERCHER LA POSITION : `watchPosition` ne rappelle son callback que si
+         elle change assez, donc en interieur elle fige et le salon garde indefiniment
+         le dernier point. Une mesure fraiche est demandee toutes les trois secondes, et
+         le panneau COMPTE les mesures — sans ce compteur, « le GPS ne bouge pas » et
+         « on ne recoit plus rien » donnent le meme ecran. */
+      const gpsActif = /maximumAge:\s*0/.test(suisMaPosition.toString())
+        && /getCurrentPosition/.test(suisMaPosition.toString());
       VUE = vAvant; GENS = gAvant;
-      return gpsEnTete && ['gps', 'vêtement', 'position', 'angle'].every((m) => sansCorps.includes(m));
+      return gpsEnTete && gpsActif
+        && ['gps', 'vêtement', 'position', 'angle'].every((m) => sansCorps.includes(m));
     })(),
     /* LA CLARTE SEPARE DEUX TONS DE LA MEME FAMILLE. Avant qu'elle n'entre dans les
        cases chromatiques, un rouge vif et un bordeaux rendaient la MEME signature

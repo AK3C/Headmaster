@@ -751,11 +751,17 @@ function panneauDiag(sigs, gens, iVise) {
      premiere chose a regarder est la ligne du dessus : des coordonnees figees, une
      marge de vingt metres ou un cap absent expliquent la moitie des surprises. */
   if (moi?.ou) {
-    const age = Math.round((Date.now() - (VUE.maintenant || Date.now()) + (VUE.maintenant - moi.ou.quand)) / 1000);
+    /* L'AGE SE CALCULE ENTRE DEUX HEURES DU SALON (`maintenant` et `quand`) : melanger
+       l'horloge du telephone a celle du serveur donnait un age faux de plusieurs
+       secondes, voire negatif. */
+    const age = Math.max(0, Math.round(((VUE.maintenant || 0) - moi.ou.quand) / 1000));
+    const depuis = ouDernier ? Math.round((Date.now() - ouDernier) / 1000) : null;
     lignes.push(`<b>gps</b> ${moi.ou.lat.toFixed(5)}, ${moi.ou.lon.toFixed(5)}`
       + ` <span class="mou">±${Math.round(moi.ou.prec)} m`
-      + `${typeof moi.ou.cap === 'number' ? ` · cap ${Math.round(moi.ou.cap)}°` : ' · sans cap'}`
-      + `${age > 5 ? ` · il y a ${age} s` : ''}</span>`);
+      + `${typeof moi.ou.cap === 'number' ? ` · cap ${Math.round(moi.ou.cap)}°` : ' · sans cap'}</span>`
+      + `<br><b></b><span class="${age > 10 ? 'non' : 'mou'}">envoyé il y a ${age} s</span>`
+      + ` <span class="mou">· ${ouPoints} mesure${ouPoints > 1 ? 's' : ''}`
+      + `${depuis === null ? '' : `, la dernière il y a ${depuis} s`}</span>`);
   } else {
     lignes.push('<b>gps</b> <span class="non">aucune position</span>'
       + (MON_OU && typeof MON_OU.cap === 'number' ? ` <span class="mou">(cap ${Math.round(MON_OU.cap)}°)</span>` : ''));
@@ -1167,6 +1173,9 @@ function ecoute() {
  * gourmand — on n'a pas besoin du metre pres, seulement de l'ordre de grandeur.
  */
 let MON_OU = null, ouEnvoye = 0, ouSuivi = null;
+/* De quoi distinguer « le GPS ne bouge pas » de « on ne recoit plus rien » : sans ce
+   compteur, les deux donnent le meme ecran — des coordonnees figees. */
+let ouPoints = 0, ouDernier = 0;
 
 function surCap(e) {
   const brut = typeof e.webkitCompassHeading === 'number'
@@ -1201,18 +1210,35 @@ async function suisMaPosition() {
   /* le premier appui sur l'ecran de jeu vaut geste : c'est la que la demande part */
   document.addEventListener('pointerdown', demandeBoussole, { once: true, capture: true });
   if (!navigator.geolocation) return;
-  ouSuivi = navigator.geolocation.watchPosition((p) => {
-    MON_OU = Object.assign(MON_OU || {}, {
-      lat: p.coords.latitude, lon: p.coords.longitude,
-      prec: Math.max(1, p.coords.accuracy || 100),
-    });
-    const t = Date.now();
-    /* une fois toutes les trois secondes : la position d'un joueur qui court ne change
-       pas assez vite pour justifier davantage, et le salon n'est pas une balise */
-    if (t - ouEnvoye < 3000 || !SECRET || !MOI) return;
-    ouEnvoye = t;
-    envoie('ou', MON_OU).catch(() => { /* le filtre se taira, c'est tout */ });
-  }, () => { /* refus ou echec : on joue sans */ }, { enableHighAccuracy: true, maximumAge: 5000, timeout: 20000 });
+
+  /* ON VA CHERCHER LA POSITION, ON NE L'ATTEND PAS. `watchPosition` ne rappelle son
+     callback que si la position change ASSEZ : en interieur elle fige, le telephone se
+     tait, et le salon garde indefiniment le dernier point — « les coordonnees ne
+     changent absolument jamais ». On demande donc une mesure FRAICHE toutes les trois
+     secondes (`maximumAge: 0`, sinon le navigateur ressert son cache), en gardant le
+     watch pour les cas ou il parle de lui-meme. */
+  ouSuivi = navigator.geolocation.watchPosition(recoitPoint, () => {},
+    { enableHighAccuracy: true, maximumAge: 0, timeout: 20000 });
+  setInterval(() => {
+    if (!SECRET || !MOI) return;
+    navigator.geolocation.getCurrentPosition(recoitPoint, () => {},
+      { enableHighAccuracy: true, maximumAge: 0, timeout: 8000 });
+  }, 3000);
+}
+
+function recoitPoint(p) {
+  MON_OU = Object.assign(MON_OU || {}, {
+    lat: p.coords.latitude, lon: p.coords.longitude,
+    prec: Math.max(1, p.coords.accuracy || 100),
+  });
+  ouPoints++;
+  ouDernier = Date.now();
+  const t = Date.now();
+  /* une fois toutes les deux secondes et demie : la position d'un joueur qui court ne
+     change pas assez vite pour justifier davantage, et le salon n'est pas une balise */
+  if (t - ouEnvoye < 2500 || !SECRET || !MOI) return;
+  ouEnvoye = t;
+  envoie('ou', MON_OU).catch(() => { /* le filtre se taira, c'est tout */ });
 }
 
 /* ====================================================================== les ecrans === */
