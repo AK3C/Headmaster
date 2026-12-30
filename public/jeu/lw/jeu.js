@@ -756,9 +756,12 @@ function panneauDiag(sigs, gens, iVise) {
        secondes, voire negatif. */
     const age = Math.max(0, Math.round(((VUE.maintenant || 0) - moi.ou.quand) / 1000));
     const depuis = ouDernier ? Math.round((Date.now() - ouDernier) / 1000) : null;
-    /* SIX DECIMALES : a cinq, un deplacement d'un metre ne se voit pas bouger — c'est
-       au sixieme chiffre que vit le bruit du GPS, et c'est lui qu'on veut lire. */
-    lignes.push(`<b>gps</b> ${moi.ou.lat.toFixed(6)}, ${moi.ou.lon.toFixed(6)}`
+    /* LES QUATRE DERNIERS CHIFFRES, ET RIEN D'AUTRE. Les premiers ne changent jamais
+       — on joue dans une cour, pas sur un continent — et ils rendaient illisible le
+       seul endroit ou il se passe quelque chose : la fin du nombre. Une unite du
+       dernier chiffre vaut onze centimetres. */
+    const court = (v) => v.toFixed(6).slice(-4);
+    lignes.push(`<b>gps</b> …${court(moi.ou.lat)}, …${court(moi.ou.lon)}`
       + ` <span class="mou">±${Math.round(moi.ou.prec)} m`
       + `${typeof moi.ou.cap === 'number' ? ` · cap ${Math.round(moi.ou.cap)}°` : ' · sans cap'}</span>`
       /* LE BRUIT MESURE, pas celui que le telephone annonce : l'ecart reel entre ses
@@ -766,11 +769,18 @@ function panneauDiag(sigs, gens, iVise) {
          immobile, un telephone oscille couramment de cinq metres. */
       + `${moi.bruit === null || moi.bruit === undefined ? ''
         : ` <span class="${moi.bruit > 4 ? 'non' : 'mou'}">bouge de ${moi.bruit} m sur place</span>`}`
-      + `<br><b></b><span class="${age > 10 ? 'non' : 'mou'}">envoyé il y a ${age} s</span>`
-      + ` <span class="mou">· ${ouPoints} mesure${ouPoints > 1 ? 's' : ''}`
-      + `${depuis === null ? '' : `, la dernière il y a ${depuis} s`}`
-      + `${ouSuivi ? '' : ' · <b class="non">suivi arrêté</b>'}`
-      + `${ouErreur ? ' · ' + ouErreur : ''}</span>`);
+      /* LA MEDIANE A SA LIGNE : c'est elle qui sert a toutes les distances, et la voir
+         a cote de la brute montre d'un coup d'oeil ce que le lissage absorbe. */
+      + `<br><b>médiane</b> ${moi.lisse
+        ? `…${court(moi.lisse.lat)}, …${court(moi.lisse.lon)}`
+        : '<span class="mou">pas encore</span>'}`
+      /* Une ligne courte, avec son propre libelle : enchainee a la precedente, elle
+         passait a la ligne et le « suivi arrete » flottait au-dessus du reste. */
+      + `<br><b>mesures</b> ${ouPoints}`
+      + ` <span class="mou">· reçue ${depuis === null ? '—' : depuis + ' s'}</span>`
+      + ` <span class="${age > 10 ? 'non' : 'mou'}">· envoyée ${age} s</span>`
+      + `${ouSuivi ? '' : ' <span class="non">· arrêté</span>'}`
+      + `${ouErreur ? ` <span class="non">· ${ouErreur}</span>` : ''}`);
   } else {
     lignes.push(`<b>gps</b> <span class="non">aucune position</span>`
       + ` <span class="mou">· suivi ${ouSuivi ? 'actif' : '<b class="non">arrêté</b>'}`

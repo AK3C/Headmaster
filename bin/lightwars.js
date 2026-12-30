@@ -318,6 +318,9 @@ function vue() {
     munitions: j.munitions, renaitA: j.renaitA || 0, rechargeA: j.rechargeA || 0, vu: j.vu,
     arme: j.arme || ARME_PAR_DEFAUT, absent: !!j.partiA, teinte: teinteDe(j.couleur),
     ou: j.ou || null,
+    /* la position de TRAVAIL (mediane des trois dernieres) : c'est elle qui sert a
+       toutes les distances, donc c'est elle qu'il faut pouvoir lire a cote de la brute */
+    lisse: j.ouLisse ? { lat: j.ouLisse.lat, lon: j.ouLisse.lon } : null,
     bruit: j.bruit === undefined ? null : j.bruit,
     danger: dangerDe(j, maintenantVue),
     mine: P.mines.some((m) => m.de === j.id && !m.amorceeA),

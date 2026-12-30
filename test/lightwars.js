@@ -574,7 +574,8 @@ const COULEUR_T = `function essaiCouleurs() {
       const t = Date.now();
       MOI = 'm';
       VUE = { phase: 'partie', joueurs: [
-        { id: 'm', nom: 'Moi', equipe: 'rouge', ou: { lat: 43.7, lon: 5.18, prec: 6, cap: 0, quand: t } },
+        { id: 'm', nom: 'Moi', equipe: 'rouge', ou: { lat: 43.7, lon: 5.18, prec: 6, cap: 0, quand: t },
+          lisse: { lat: 43.700002, lon: 5.180001 }, bruit: 1.2 },
         { id: 'b', nom: 'Lea', equipe: 'bleu', ou: { lat: 43.70009, lon: 5.18, prec: 6, quand: t } }] };
       GENS = [{ id: 'b', nom: 'Lea', couleur: Array.from({ length: 27 }, (_, i) => (i === 1 ? 1 : 0)) }];
       panneauDiag([], GENS, -1);
@@ -594,8 +595,14 @@ const COULEUR_T = `function essaiCouleurs() {
       const gpsActif = /maximumAge:\\s*0/.test(suisMaPosition.toString())
         && /getCurrentPosition/.test(suisMaPosition.toString());
       VUE = vAvant; GENS = gAvant;
-      return gpsEnTete && gpsActif
-        && ['gps', 'vêtement', 'position', 'angle'].every((m) => sansCorps.includes(m));
+      /* La MEDIANE a sa ligne : c'est elle qui sert a toutes les distances, et la voir
+         a cote de la brute montre ce que le lissage absorbe. Et les coordonnees sont
+         coupees aux QUATRE DERNIERS chiffres — les premiers ne changent jamais et
+         rendaient illisible le seul endroit ou il se passe quelque chose. */
+      const coupe = /…\d{4}, …\d{4}/.test(sansCorps);
+      return gpsEnTete && gpsActif && coupe
+        && ['gps', 'médiane', 'mesures', 'vêtement', 'position', 'angle']
+          .every((m) => sansCorps.includes(m));
     })(),
     /* LA CLARTE SEPARE DEUX TONS DE LA MEME FAMILLE. Avant qu'elle n'entre dans les
        cases chromatiques, un rouge vif et un bordeaux rendaient la MEME signature
