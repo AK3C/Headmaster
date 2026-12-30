@@ -791,8 +791,20 @@ desormais la feuille de style pour que ca ne revienne pas.
   justement en appuyant qu'on lance la recherche.
 
 - **UN MODE DIAGNOSTIC**, parce qu'« on ne reconnait pas les bonnes personnes » ne se
-  corrige pas en devinant une fois de plus. Appui long sur les munitions (ou touche `d`),
-  et chaque corps detecte affiche :
+  corrige pas en devinant une fois de plus. **Bouton ⓘ en haut a droite** (ou touche
+  `d`) — il a d'abord ete cache derriere un appui long sur les munitions, et personne ne
+  l'a trouve : un outil qu'on sort quand ca se passe mal doit etre sous les yeux. Le
+  caractere « ⓘ » lui-meme a ete remplace par un **dessin**, bien des polices ne l'ayant
+  pas — et un carre vide ne se tape pas.
+  Il ouvre un **panneau** qui repond aux trois questions d'un rate, **meme quand aucun
+  corps n'est detecte** (sinon il se tairait exactement quand on en a besoin) :
+  - **vêtement** : le meilleur candidat et le suivant, **en %**, avec le seuil ;
+  - **position** : l'adversaire le plus proche, sa distance, la marge cumulee des deux
+    GPS, et si le filtre l'a garde ou ecarte ;
+  - **angle** : l'ecart au cap et le cone accepte — ou « trop flou, filtre inactif »,
+    qui est le cas le plus frequent en interieur.
+
+  Et sur chaque corps detecte :
   - **la zone lue** (rectangle jaune) — si elle tombe sur le mur ou le pantalon, c'est le
     reperage du torse qu'il faut revoir, pas les couleurs ;
   - **la couleur lue** (une pastille, la meme traduction que celle du salon) — a comparer

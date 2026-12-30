@@ -423,6 +423,28 @@ const COULEUR_T = `function essaiCouleurs() {
     /* la traduction case -> couleur doit etre la MEME que celle des pastilles du salon,
        sans quoi le diagnostic montrerait autre chose que ce que le vestiaire affiche */
     diagTeintes: [teinteLue(1), teinteLue(17), teinteLue(25)].join(' '),
+    /* LE BOUTON EST VISIBLE ET DESSINE. Il a d'abord ete un appui long sur les
+       munitions — introuvable — puis un caractere « ⓘ » que bien des polices n'ont
+       pas : un carre vide ne se tape pas. */
+    diagBouton: (() => {
+      const b = document.querySelector('#diag');
+      return !!b && !!b.querySelector('svg') && getComputedStyle(b).display !== 'none';
+    })(),
+    /* LE PANNEAU DIT LES TROIS CHOSES, meme sans corps detecte : sinon il se tait
+       exactement quand on en a besoin. */
+    diagPanneau: (() => {
+      const vAvant = VUE, gAvant = GENS;
+      const t = Date.now();
+      MOI = 'm';
+      VUE = { phase: 'partie', joueurs: [
+        { id: 'm', nom: 'Moi', equipe: 'rouge', ou: { lat: 43.7, lon: 5.18, prec: 6, cap: 0, quand: t } },
+        { id: 'b', nom: 'Lea', equipe: 'bleu', ou: { lat: 43.70009, lon: 5.18, prec: 6, quand: t } }] };
+      GENS = [{ id: 'b', nom: 'Lea', couleur: Array.from({ length: 27 }, (_, i) => (i === 1 ? 1 : 0)) }];
+      panneauDiag([], GENS, -1);
+      const sansCorps = document.querySelector('#panDiag').textContent;
+      VUE = vAvant; GENS = gAvant;
+      return ['vêtement', 'position', 'angle'].every((m) => sansCorps.includes(m));
+    })(),
     /* UN NOM POUR UN SEUL CORPS. Nomme chacun dans son coin, deux personnes a l'ecran
        revendiquent le meme joueur — et c'est la que la reconnaissance se trompe : celui
        qu'on vise lui ressemble a 0,55, le voisin a 0,95, et c'est pourtant le premier
@@ -725,6 +747,8 @@ setTimeout(async () => {
   ok('une position d\'il y a une minute ne dit plus rien', g.position.vieux, true);
   ok('et sans capteurs, on joue comme avant', g.position.sansRien, true);
   ok('le diagnostic est eteint par defaut', g.diagEteintParDefaut, true);
+  ok('son bouton est visible et dessine', g.diagBouton, true);
+  ok('le panneau dit vetement, position et angle', g.diagPanneau, true);
   ok('et il se bascule', g.diagBascule, true);
   ok('ses couleurs sont celles des pastilles du salon', g.diagTeintes,
     'rgb(238,43,43) rgb(43,43,238) rgb(130,130,130)');

@@ -609,6 +609,7 @@ async function boucle() {
     b.qui = noms[i] || null;
     if (DIAG) diagnostique(X, b, sigs[i], gens);
   });
+  if (DIAG) panneauDiag(sigs, gens, vise ? corps.indexOf(vise) : -1);
   etiquettes(corps, V, C);
   $('#croix').classList.toggle('vise', !!viseur);
   requestAnimationFrame(boucle);
@@ -694,6 +695,57 @@ function diagnostique(X, corps, sig, gens) {
   const i = sig.indexOf(Math.max(...sig));
   X.fillStyle = teinteLue(i);
   X.fillRect(corps.box[0], corps.box[1] + corps.box[3] + 32, 26, 26);
+}
+
+/* LE PANNEAU. Trois lignes, trois questions auxquelles un rate peut repondre :
+ *   — le VETEMENT ressemble-t-il, et de combien (en %, le meilleur et le suivant) ;
+ *   — le filtre d'ANGLE a-t-il ecarte quelqu'un, ou s'est-il tu faute de precision ;
+ *   — le filtre de POSITION a-t-il ecarte quelqu'un, et a quelle distance.
+ * Chacune renvoie a une correction differente — c'est pour ca qu'elles sont separees.
+ */
+function panneauDiag(sigs, gens, iVise) {
+  const moi = VUE?.joueurs.find((j) => j.id === MOI);
+  const lignes = [];
+  const pc = (x) => Math.round(x * 100) + '%';
+
+  const sig = iVise >= 0 ? sigs[iVise] : null;
+  if (sig && gens.length) {
+    const notes = gens.map((g) => ({ nom: g.nom, s: ressemblanceCouleur(sig, g.couleur) }))
+      .sort((a, b) => b.s - a.s);
+    const un = notes[0], deux = notes[1];
+    const classe = un.s >= SEUIL_COUL ? 'oui' : 'non';
+    lignes.push(`<b>vêtement</b> <span class="${classe}">${un.nom} ${pc(un.s)}</span>`
+      + (deux ? ` · ${deux.nom} ${pc(deux.s)}` : '')
+      + `  <span class="mou">(seuil ${pc(SEUIL_COUL)})</span>`);
+  } else {
+    lignes.push(`<b>vêtement</b> <span class="mou">${sigs.length ? 'rien dans le viseur' : 'aucun corps vu'}</span>`);
+  }
+
+  /* On detaille sur l'adversaire le plus proche : c'est celui qu'on essaie de toucher. */
+  const autres = (VUE?.joueurs || []).filter((j) => j.id !== MOI && j.ou && moi?.ou);
+  const avec = autres.map((j) => ({ j, d: distanceM(moi.ou, j.ou) })).sort((a, b) => a.d - b.d)[0];
+  if (!moi?.ou) {
+    lignes.push('<b>position</b> <span class="mou">pas de GPS — aucun filtre</span>');
+    lignes.push('<b>angle</b> <span class="mou">—</span>');
+  } else if (!avec) {
+    lignes.push(`<b>position</b> <span class="mou">personne d'autre n'a de position</span>`);
+    lignes.push(`<b>angle</b> <span class="mou">—</span> <span class="mou">±${Math.round(moi.ou.prec)} m</span>`);
+  } else {
+    const marge = (moi.ou.prec || 100) + (avec.j.ou.prec || 100);
+    const garde = visable(moi, avec.j);
+    lignes.push(`<b>position</b> <span class="${garde ? 'oui' : 'non'}">${avec.j.nom} à ${Math.round(avec.d)} m`
+      + ` ±${Math.round(marge)} m</span> ${garde ? 'gardé' : 'écarté'} <span class="mou">(max ${PORTEE_M} m)</span>`);
+    const flou = Math.atan2(marge, Math.max(1, avec.d)) * 180 / Math.PI;
+    if (typeof moi.ou.cap !== 'number') lignes.push('<b>angle</b> <span class="mou">pas de boussole</span>');
+    else if (!(avec.d > marge) || flou > 50) {
+      lignes.push(`<b>angle</b> <span class="mou">trop flou (±${Math.round(flou)}°) — filtre inactif</span>`);
+    } else {
+      const ec = Math.round(ecartCap(moi.ou.cap, capVers(moi.ou, avec.j.ou)));
+      lignes.push(`<b>angle</b> <span class="${ec <= CONE_DEG + flou ? 'oui' : 'non'}">${ec}°</span>`
+        + ` <span class="mou">(cône ${Math.round(CONE_DEG + flou)}°)</span>`);
+    }
+  }
+  $('#panDiag').innerHTML = lignes.join('<br>');
 }
 
 /* Meme traduction que celle du salon pour les pastilles du vestiaire : case dominante de
@@ -1213,22 +1265,16 @@ $('#recharger').addEventListener('pointerdown', (e) => { e.preventDefault(); rec
 $('#viser').addEventListener('pointerdown', (e) => { e.preventDefault(); vise(); });
 $('#mine').addEventListener('pointerdown', (e) => { e.preventDefault(); poseMine(); });
 
-/* Le diagnostic se cache derriere un APPUI LONG sur les munitions : il n'a rien a faire
-   dans une partie ordinaire, mais il doit s'ouvrir sans clavier quand ca se passe mal. */
+/* UN BOUTON, PAS UN GESTE SECRET. Le diagnostic etait cache derriere un appui long sur
+   les munitions : personne ne l'a trouve. Un outil qu'on sort quand ca se passe mal doit
+   etre sous les yeux. */
 function basculeDiag() {
   DIAG = !DIAG;
-  annonce(DIAG ? 'diagnostic activé' : 'diagnostic coupé', '#e0a33a');
+  $('#diag').classList.toggle('on', DIAG);
+  $('#panDiag').classList.toggle('on', DIAG);
   bip(DIAG ? 900 : 500, 0.05, 'square', 0.1);
 }
-{
-  let minuteur = null;
-  const muns = $('#muns');
-  muns.style.pointerEvents = 'auto';
-  muns.addEventListener('pointerdown', () => { minuteur = setTimeout(basculeDiag, 600); });
-  for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) {
-    muns.addEventListener(ev, () => { if (minuteur) { clearTimeout(minuteur); minuteur = null; } });
-  }
-}
+$('#diag').addEventListener('pointerdown', (e) => { e.preventDefault(); basculeDiag(); });
 
 /* On pose la mine ou l'on se trouve : c'est le salon qui le sait, puisque c'est lui qui
    recoit nos positions. Sans position, pas de mine — et il le dit. */
