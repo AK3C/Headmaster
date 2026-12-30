@@ -114,7 +114,44 @@ const MINE_PREC_ALERTE = 1;
  * aux deux mesures, donc il s'annule. On retient pour chaque joueur la distance la plus
  * grande qu'on lui ait vue depuis que la mine existe, et on exige qu'il en ait perdu au
  * moins deux metres : qui n'a jamais ete loin ne s'est jamais approche. */
-const MINE_APPROCHE = 2;
+/* MESURE DU 30 DECEMBRE : immobile, un telephone oscille de pres de CINQ METRES d'une
+ * mesure a l'autre (les deux dernieres decimales passent de 03 a 45, soit 42 unites de
+ * 11 cm). Un seuil d'approche de deux metres etait donc DANS le bruit : une mine pouvait
+ * sauter sur quelqu'un qui n'avait pas quitte sa chaise. On lisse d'abord, on exige
+ * ensuite d'avoir franchi plus que ce qui reste de bruit. */
+const MINE_APPROCHE = 5;
+
+/* LA MEDIANE DES TROIS DERNIERES MESURES, et pas la derniere : le bruit du GPS saute
+ * d'un point a l'autre, et une mediane ecarte le saut isole sans attendre, la ou une
+ * moyenne le dilue et un filtre plus long retarderait tout de plusieurs secondes.
+ * L'affichage, lui, montre la mesure BRUTE — c'est elle qu'on veut pouvoir juger. */
+function medianePos(journal) {
+  if (!journal || !journal.length) return null;
+  const trois = journal.slice(-3);
+  const med = (xs) => {
+    const t = xs.slice().sort((a, b) => a - b);
+    return t[(t.length - 1) >> 1];
+  };
+  return {
+    lat: med(trois.map((o) => o.lat)),
+    lon: med(trois.map((o) => o.lon)),
+    prec: med(trois.map((o) => o.prec)),
+  };
+}
+
+/* De combien ca bouge quand on ne bouge pas : l'ecart maximal entre les dernieres
+ * mesures, en metres. C'est le chiffre qui dit si l'on peut se fier a une distance. */
+function bruitDe(journal) {
+  if (!journal || journal.length < 2) return null;
+  const trois = journal.slice(-4);
+  let pire = 0;
+  for (let i = 0; i < trois.length; i++) {
+    for (let k = i + 1; k < trois.length; k++) {
+      pire = Math.max(pire, metresEntre(trois[i], trois[k]));
+    }
+  }
+  return Math.round(pire * 10) / 10;
+}
 
 const VIES = 3;            /* trois touches et on repart */
 const RENAISSANCE = 7000;  /* ms d'attente avant de revenir, et d'invulnerabilite */
@@ -281,6 +318,7 @@ function vue() {
     munitions: j.munitions, renaitA: j.renaitA || 0, rechargeA: j.rechargeA || 0, vu: j.vu,
     arme: j.arme || ARME_PAR_DEFAUT, absent: !!j.partiA, teinte: teinteDe(j.couleur),
     ou: j.ou || null,
+    bruit: j.bruit === undefined ? null : j.bruit,
     danger: dangerDe(j, maintenantVue),
     mine: P.mines.some((m) => m.de === j.id && !m.amorceeA),
     mines: minesPour(j),
@@ -362,7 +400,7 @@ function metresEntre(a, b) {
 function minesPour(j) {
   return P.mines.map((m) => {
     const poseur = P.joueurs.get(m.de);
-    const d = j.ou ? metresEntre(j.ou, m) : null;
+    const d = j.ou ? metresEntre(posDe(j), m) : null;
     let pourquoi = 'prête';
     if (!j.ou) pourquoi = 'tu n\'as pas de position';
     else if (poseur && (j.id === poseur.id || j.equipe === poseur.equipe)) pourquoi = 'ton camp';
@@ -384,6 +422,10 @@ function minesPour(j) {
 /* Le sursis de chacun : le plus court delai parmi les mines amorcees dont on ne peut
  * PAS exclure qu'on soit dedans. C'est l'alerte, donc on prend large (on retranche la
  * marge du GPS) : etre prevenu pour rien ne coute qu'une course. */
+/* `posDe` : la position de TRAVAIL d'un joueur. Un seul endroit decide, sinon la moitie
+ * du code mesure sur la brute et l'autre sur la lissee. */
+const posDe = (j) => (j && (j.ouLisse || j.ou)) || null;
+
 function dangerDe(j, t) {
   if (!j.ou || !j.vivant) return 0;
   let reste = 0;
@@ -394,7 +436,7 @@ function dangerDe(j, t) {
     /* On previent large, mais pas au point d'alerter la maison entiere : la marge prise
      * en compte est plafonnee, sinon un GPS qui annonce vingt metres mettrait tout le
      * monde en fuite a chaque mine. */
-    const d = metresEntre(j.ou, m) - Math.min(j.ou.prec || 100, MINE_PREC_ALERTE);
+    const d = metresEntre(posDe(j), m) - Math.min(j.ou.prec || 100, MINE_PREC_ALERTE);
     if (d > MINE_RAYON) continue;
     const r = Math.max(0, m.amorceeA + MINE_DELAI - t);
     if (!reste || r < reste) reste = r;
@@ -420,7 +462,7 @@ function explosions() {
       if (poseur && (j.id === poseur.id || j.equipe === poseur.equipe)) continue;
       /* 1. Etre dessus selon la meilleure estimation — sans preter de marge, sinon dix
        *    metres d'incertitude tueraient la piece entiere. */
-      if (metresEntre(j.ou, m) > MINE_RAYON) continue;
+      if (metresEntre(posDe(j), m) > MINE_RAYON) continue;
       /* 2. Que le telephone sache seulement ou il est. */
       if ((j.ou.prec || 100) > MINE_PREC_MAX) continue;
       /* 3. S'ETRE APPROCHE — la meme exigence qu'au declenchement, et pour la meme
@@ -428,11 +470,11 @@ function explosions() {
        *    quitte son fauteuil saute avec les autres. C'est ce qu'Antoine a vu, d'un
        *    bout a l'autre de la piece. */
       const vuLoin = (m.loin || {})[j.id];
-      if (vuLoin === undefined || vuLoin - metresEntre(j.ou, m) < MINE_APPROCHE) continue;
+      if (vuLoin === undefined || vuLoin - metresEntre(posDe(j), m) < MINE_APPROCHE) continue;
       /* 4. N'avoir pas BOUGE depuis l'alerte — c'est ce qu'on annonce aux joueurs, et
        *    c'est la mesure la plus fiable dont on dispose : le deplacement d'un meme
        *    telephone, dont le biais s'annule. */
-      if (j.ouAlerte && metresEntre(j.ou, j.ouAlerte) > MINE_FUITE) continue;
+      if (j.ouAlerte && metresEntre(posDe(j), j.ouAlerte) > MINE_FUITE) continue;
       j.vies = 0;
       j.vivant = false;
       j.renaitA = t + RENAISSANCE;
@@ -486,7 +528,7 @@ function amorcePar(t) {
       if (!j.vivant || !j.ou || j.id === m.de) continue;
       if (poseur && j.equipe === poseur.equipe) continue;      /* son camp passe */
       if ((j.ou.prec || 100) > MINE_PREC_MAX) continue;
-      const d = metresEntre(j.ou, m);
+      const d = metresEntre(posDe(j), m);
       /* On retient le plus LOIN qu'on l'ait vu : c'est le point de depart de son
        * approche, et il se met a jour meme apres l'amorcage (il sert au diagnostic). */
       m.loin = m.loin || {};
@@ -517,7 +559,7 @@ setInterval(() => {
    * fuite, et donc la seule facon de savoir s'il a bouge. */
   for (const j of P.joueurs.values()) {
     const d = dangerDe(j, t);
-    if (d > 0 && !j.ouAlerte && j.ou) j.ouAlerte = { lat: j.ou.lat, lon: j.ou.lon };
+    if (d > 0 && !j.ouAlerte && posDe(j)) j.ouAlerte = { lat: posDe(j).lat, lon: posDe(j).lon };
     if (!d && !P.mines.some((m) => m.amorceeA)) j.ouAlerte = null;
   }
   if (explosions()) pousse();
@@ -780,6 +822,11 @@ async function api(req, res, route, u) {
      * coordonnees ne changent pas » etait exact, et le capteur n'y etait pour rien.
      * On marque, et le battement des mines diffuse : regrouper evite un envoi complet
      * par joueur et par mesure. */
+    /* ON TRAVAILLE SUR LA MEDIANE, on affiche la brute. Toutes les distances — mines,
+     * filtre de position, filtre d'angle — passent par `ouLisse`. */
+    const lisse = medianePos(joueur.ouJournal);
+    joueur.ouLisse = lisse ? Object.assign({}, joueur.ou, lisse) : joueur.ou;
+    joueur.bruit = bruitDe(joueur.ouJournal);
     P.aPousser = true;
     return json(res, 200, { ok: true });
   }
@@ -794,7 +841,8 @@ async function api(req, res, route, u) {
     for (const m of P.mines) {
       if (m.de === joueur.id && !m.amorceeA) { m.amorceeA = t; amorcee = true; }
     }
-    P.mines.push({ de: joueur.id, lat: joueur.ou.lat, lon: joueur.ou.lon, amorceeA: 0 });
+    const ou = posDe(joueur);
+    P.mines.push({ de: joueur.id, lat: ou.lat, lon: ou.lon, amorceeA: 0 });
     pousse();
     return json(res, 200, { ok: true, amorcee });
   }

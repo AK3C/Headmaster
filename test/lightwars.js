@@ -156,6 +156,32 @@ async function arbitrage() {
   ok('le flux porte la position', vuA.ou && +vuA.ou.lat.toFixed(5), 43.6);
   ok('et la suivante y arrive aussi', vuB.ou && +vuB.ou.lat.toFixed(5), 43.60004);
 
+  /* IMMOBILE, UN TELEPHONE BOUGE QUAND MEME. Mesure du 30 decembre sur le terrain : les
+     deux dernieres decimales passent de 03 a 45, soit pres de CINQ METRES d'oscillation
+     sur place. Le salon travaille donc sur la MEDIANE des trois dernieres mesures, et
+     n'appelle « approche » qu'au-dela de cinq metres — sinon une mine saute sur
+     quelqu'un qui n'a pas quitte sa chaise. */
+  const tremble = await poste('entre', { nom: 'Tremble', equipe: 'bleu' });
+  await poste('visage', { id: tremble.id, couleur: teinte });
+  const secousses = [0.000020, -0.000018, 0.000021, -0.000019, 0.000017, -0.000022];
+  for (const dz of secousses.slice(0, 3)) {
+    await poste('ou', { id: tremble.id, lat: 43.9 + dz, lon: 5.2 + dz, prec: 8 });
+  }
+  await poste('ou', { id: a.id, lat: 43.9, lon: 5.2, prec: 8 });
+  await poste('mine', { id: a.id });
+  for (const dz of secousses.slice(3)) {
+    await poste('ou', { id: tremble.id, lat: 43.9 + dz, lon: 5.2 + dz, prec: 8 });
+    await new Promise((r) => setTimeout(r, 300));
+  }
+  const secoue = await premierEtat('');
+  const vuT = (e, nom) => (e.joueurs || []).find((j) => j.nom === nom) || {};
+  ok('le bruit du GPS est mesure et affiche', vuT(secoue, 'Tremble').bruit, (v) => v > 1);
+  ok('et celui qui tremble sur place ne declenche rien',
+    (vuT(secoue, 'Tremble').mines || []).every((m) => !m.amorcee), true);
+  await new Promise((r) => setTimeout(r, 3600));
+  ok('il est toujours vivant', vuT(await premierEtat(''), 'Tremble').vivant, true);
+  await poste('sors', { id: tremble.id });
+
   /* LES MINES — teste ICI, partie en cours : le salon les refuse ailleurs, et c'est
      voulu (on ne mine pas un salon). Une par joueur ; en poser une seconde AMORCE la
      premiere, trois secondes de sursis, puis tout ce qui est dans trois metres meurt

@@ -1013,3 +1013,23 @@ Deux lecons :
   l'avait simplement oublie. Une route qui modifie l'etat partage doit le dire.
 - **le panneau affiche six decimales** : a cinq, un deplacement d'un metre ne se voit
   pas bouger. C'est au sixieme chiffre que vit le bruit du GPS.
+
+## Immobile, un telephone bouge de cinq metres (30 decembre 2026)
+
+Antoine, une fois les coordonnees enfin affichees et rafraichies : « meme en restant
+immobiles, les chiffres de fin changent, de 03 a 45 ». A la **sixieme decimale**, une
+unite vaut **11 cm** en latitude : 42 unites, c'est **4,7 m** d'oscillation sur place.
+Ce n'est pas un defaut, c'est le capteur — mais ca disqualifie tout seuil plus petit.
+
+- **LE SEUIL D'APPROCHE ETAIT DANS LE BRUIT** (2 m) : une mine pouvait sauter sur
+  quelqu'un qui n'avait pas quitte sa chaise. Il passe a **5 m**.
+- **ON TRAVAILLE SUR LA MEDIANE DES TROIS DERNIERES MESURES** (`medianePos`), jamais sur
+  la derniere. La mediane ecarte le saut isole **sans attendre**, la ou une moyenne le
+  dilue et ou un filtre plus long retarderait toute detection de plusieurs secondes. Un
+  seul endroit decide de la position de travail (`posDe`), sinon la moitie du code
+  mesure sur la brute et l'autre sur la lissee.
+- **LE BRUIT EST MESURE ET AFFICHE** : « bouge de 4,2 m sur place », en rouge au-dela de
+  quatre metres. C'est l'ecart reel entre les dernieres mesures, et non la marge que le
+  telephone s'attribue — les deux different souvent, et c'est le premier qui dit si une
+  distance veut dire quelque chose.
+- L'affichage reste la mesure **brute** : c'est elle qu'on veut pouvoir juger.

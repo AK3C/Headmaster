@@ -761,6 +761,11 @@ function panneauDiag(sigs, gens, iVise) {
     lignes.push(`<b>gps</b> ${moi.ou.lat.toFixed(6)}, ${moi.ou.lon.toFixed(6)}`
       + ` <span class="mou">±${Math.round(moi.ou.prec)} m`
       + `${typeof moi.ou.cap === 'number' ? ` · cap ${Math.round(moi.ou.cap)}°` : ' · sans cap'}</span>`
+      /* LE BRUIT MESURE, pas celui que le telephone annonce : l'ecart reel entre ses
+         dernieres mesures. C'est lui qui dit si une distance veut dire quelque chose —
+         immobile, un telephone oscille couramment de cinq metres. */
+      + `${moi.bruit === null || moi.bruit === undefined ? ''
+        : ` <span class="${moi.bruit > 4 ? 'non' : 'mou'}">bouge de ${moi.bruit} m sur place</span>`}`
       + `<br><b></b><span class="${age > 10 ? 'non' : 'mou'}">envoyé il y a ${age} s</span>`
       + ` <span class="mou">· ${ouPoints} mesure${ouPoints > 1 ? 's' : ''}`
       + `${depuis === null ? '' : `, la dernière il y a ${depuis} s`}`
