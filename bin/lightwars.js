@@ -92,21 +92,29 @@ const EQUIPES = ['rouge', 'bleu', 'violet'];
  * l'on ne peut pas exclure d'etre dedans, on alerte) et l'on ne TUE que sur la meilleure
  * estimation. Mieux vaut courir pour rien que mourir sans avoir ete prevenu.
  */
-const MINE_RAYON = 3;      /* metres */
+const MINE_RAYON = 1.5;    /* metres — un pas, pas une piece */
 const MINE_DELAI = 3000;   /* ms de sursis, une fois amorcee */
 /* UNE POSITION PLUS FLOUE QUE CA N'EST PLUS UNE POSITION : on ne declenche ni ne tue
  * sur un telephone qui s'avoue perdu. Le seuil est LARGE — ce n'est pas lui qui protege
  * les joueurs, c'est la fuite (voir `MINE_FUITE`). Le tenir a six metres revenait a ce
  * qu'une mine n'explose jamais en interieur, et c'est ce qu'Antoine a vu : « elles ne se
  * declenchent pas quand quelqu'un passe proche ». */
-const MINE_PREC_MAX = 25;
+const MINE_PREC_MAX = 12;
 /* Et le vrai critere de survie est celui qu'on annonce aux joueurs : BOUGER. Le
  * deplacement d'un meme telephone sur trois secondes est bien plus fiable que sa
  * position absolue (le biais du GPS est commun aux deux mesures et s'annule). */
 const MINE_FUITE = 2;
 /* Ce qu'on retranche a la distance pour PREVENIR et pour DECLENCHER (jamais pour tuer) :
  * un GPS qui annonce vingt metres mettrait sinon toute la maison en fuite. */
-const MINE_PREC_ALERTE = 6;
+const MINE_PREC_ALERTE = 1;
+/* IL FAUT S'ETRE APPROCHE, et c'est la vraie protection. La distance ABSOLUE entre deux
+ * telephones est inexploitable en interieur : le GPS place volontiers a « un metre »
+ * quelqu'un qui est a l'autre bout de la piece, et la mine sautait sur lui sans qu'il
+ * ait bouge. L'ECART de distance, lui, est fiable — le biais du GPS est lent et commun
+ * aux deux mesures, donc il s'annule. On retient pour chaque joueur la distance la plus
+ * grande qu'on lui ait vue depuis que la mine existe, et on exige qu'il en ait perdu au
+ * moins deux metres : qui n'a jamais ete loin ne s'est jamais approche. */
+const MINE_APPROCHE = 2;
 
 const VIES = 3;            /* trois touches et on repart */
 const RENAISSANCE = 7000;  /* ms d'attente avant de revenir, et d'invulnerabilite */
@@ -359,11 +367,14 @@ function minesPour(j) {
     else if (poseur && (j.id === poseur.id || j.equipe === poseur.equipe)) pourquoi = 'ton camp';
     else if ((j.ou.prec || 100) > MINE_PREC_MAX) pourquoi = 'ton GPS est perdu';
     else if (d - Math.min(j.ou.prec || 100, MINE_PREC_ALERTE) > MINE_RAYON) pourquoi = 'trop loin';
+    else if (((m.loin || {})[j.id] || d) - d < MINE_APPROCHE) pourquoi = 'tu ne t\'es pas approché';
     return {
       de: poseur ? poseur.nom : '?',
       camp: poseur ? poseur.equipe : null,
       amorcee: !!m.amorceeA,
       d: d === null ? null : Math.round(d * 10) / 10,
+      /* le plus loin qu'on ait ete vu : c'est lui qui dit si l'on s'est approche */
+      loin: (m.loin || {})[j.id] === undefined ? null : Math.round((m.loin || {})[j.id] * 10) / 10,
       pourquoi,
     };
   });
@@ -411,7 +422,13 @@ function explosions() {
       if (metresEntre(j.ou, m) > MINE_RAYON) continue;
       /* 2. Que le telephone sache seulement ou il est. */
       if ((j.ou.prec || 100) > MINE_PREC_MAX) continue;
-      /* 3. N'avoir pas BOUGE depuis l'alerte — c'est ce qu'on annonce aux joueurs, et
+      /* 3. S'ETRE APPROCHE — la meme exigence qu'au declenchement, et pour la meme
+       *    raison : sans elle, celui que le GPS place « a un metre » sans qu'il ait
+       *    quitte son fauteuil saute avec les autres. C'est ce qu'Antoine a vu, d'un
+       *    bout a l'autre de la piece. */
+      const vuLoin = (m.loin || {})[j.id];
+      if (vuLoin === undefined || vuLoin - metresEntre(j.ou, m) < MINE_APPROCHE) continue;
+      /* 4. N'avoir pas BOUGE depuis l'alerte — c'est ce qu'on annonce aux joueurs, et
        *    c'est la mesure la plus fiable dont on dispose : le deplacement d'un meme
        *    telephone, dont le biais s'annule. */
       if (j.ouAlerte && metresEntre(j.ou, j.ouAlerte) > MINE_FUITE) continue;
@@ -463,16 +480,21 @@ setInterval(tic, 1000);
 function amorcePar(t) {
   let bouge = false;
   for (const m of P.mines) {
-    if (m.amorceeA) continue;
     const poseur = P.joueurs.get(m.de);
     for (const j of P.joueurs.values()) {
       if (!j.vivant || !j.ou || j.id === m.de) continue;
       if (poseur && j.equipe === poseur.equipe) continue;      /* son camp passe */
       if ((j.ou.prec || 100) > MINE_PREC_MAX) continue;
-      /* On declenche LARGE (la marge compte, plafonnee) : rater un declenchement rend la
-       * mine invisible, alors qu'un declenchement de trop laisse trois secondes pour
-       * courir. */
-      if (metresEntre(j.ou, m) - Math.min(j.ou.prec || 100, MINE_PREC_ALERTE) > MINE_RAYON) continue;
+      const d = metresEntre(j.ou, m);
+      /* On retient le plus LOIN qu'on l'ait vu : c'est le point de depart de son
+       * approche, et il se met a jour meme apres l'amorcage (il sert au diagnostic). */
+      m.loin = m.loin || {};
+      if (!(m.loin[j.id] >= d)) m.loin[j.id] = d;
+      if (m.amorceeA) continue;
+      if (d - Math.min(j.ou.prec || 100, MINE_PREC_ALERTE) > MINE_RAYON) continue;
+      /* ET S'ETRE APPROCHE : sans ca, un GPS d'interieur qui place tout le monde au
+       * meme point fait sauter la mine sur quelqu'un qui n'a pas quitte son fauteuil. */
+      if (m.loin[j.id] - d < MINE_APPROCHE) continue;
       m.amorceeA = t;
       bouge = true;
       break;

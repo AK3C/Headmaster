@@ -746,6 +746,21 @@ function panneauDiag(sigs, gens, iVise) {
   const lignes = [];
   const pc = (x) => Math.round(x * 100) + '%';
 
+  /* OU JE SUIS, EN TETE. Tout le reste en decoule — distances aux mines, filtre de
+     position, filtre d'angle — et quand ces trois-la se comportent bizarrement, la
+     premiere chose a regarder est la ligne du dessus : des coordonnees figees, une
+     marge de vingt metres ou un cap absent expliquent la moitie des surprises. */
+  if (moi?.ou) {
+    const age = Math.round((Date.now() - (VUE.maintenant || Date.now()) + (VUE.maintenant - moi.ou.quand)) / 1000);
+    lignes.push(`<b>gps</b> ${moi.ou.lat.toFixed(5)}, ${moi.ou.lon.toFixed(5)}`
+      + ` <span class="mou">±${Math.round(moi.ou.prec)} m`
+      + `${typeof moi.ou.cap === 'number' ? ` · cap ${Math.round(moi.ou.cap)}°` : ' · sans cap'}`
+      + `${age > 5 ? ` · il y a ${age} s` : ''}</span>`);
+  } else {
+    lignes.push('<b>gps</b> <span class="non">aucune position</span>'
+      + (MON_OU && typeof MON_OU.cap === 'number' ? ` <span class="mou">(cap ${Math.round(MON_OU.cap)}°)</span>` : ''));
+  }
+
   const sig = iVise >= 0 ? sigs[iVise] : null;
   if (sig && gens.length) {
     const notes = gens.map((g) => ({ nom: g.nom, s: ressemblanceCouleur(sig, g.couleur) }))

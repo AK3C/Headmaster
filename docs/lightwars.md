@@ -914,3 +914,29 @@ Trois choses y sont, et la troisieme est celle qui manquait :
 ADVERSAIRE du poseur. Deux joueurs de la meme equipe peuvent se marcher dessus sans
 jamais rien faire sauter — c'est voulu, mais ca se confond avec une panne tant que rien
 ne le dit.
+
+## Le rayon, l'approche, et le GPS en tete du debogueur (30 decembre 2026)
+
+« D'un bout a l'autre de la piece, des que je cree une mine elle s'amorce et eclate sur
+Capu » : le GPS d'interieur place a « un metre » quelqu'un qui est a dix. **Reduire le
+rayon ne suffisait pas** — a 1,5 m comme a 3 m, une distance fausse reste fausse.
+
+Ce qui regle le probleme est ailleurs : **il faut s'etre APPROCHE**. La distance absolue
+entre deux telephones est inexploitable sous un toit ; l'**ecart** de distance, lui, est
+fiable — le biais du GPS est lent et commun aux deux mesures, donc il s'annule. Le salon
+retient donc, pour chaque joueur et chaque mine, **la plus grande distance qu'il lui ait
+vue**, et exige d'en avoir perdu **deux metres** (`MINE_APPROCHE`) :
+
+- qui n'a jamais ete loin ne s'est jamais approche — il ne declenche rien et ne saute
+  pas, meme si le GPS le pose sur la mine ;
+- qui arrive vraiment (vingt metres, puis un) declenche et saute s'il reste.
+
+La meme exigence vaut pour le **declenchement** et pour les **degats** : sans elle sur
+les degats, celui que le GPS place a tort sur la mine sautait quand meme avec les autres.
+Le rayon passe par ailleurs a **1,5 m** (un pas, pas une piece) et le plafond de
+precision a 12 m. Le debogueur affiche le motif exact : `tu ne t'es pas approché`.
+
+**Et le panneau s'ouvre desormais sur le GPS** : coordonnees, marge annoncee, cap, et
+l'age de la mesure si elle a plus de cinq secondes. Tout le reste en decoule — distances
+aux mines, filtre de position, filtre d'angle — et des coordonnees figees ou une marge de
+vingt metres expliquent la moitie des surprises, encore faut-il les voir.

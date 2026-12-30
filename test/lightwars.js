@@ -156,7 +156,11 @@ async function arbitrage() {
   for (const j of [mineur, pres, loin]) await poste('visage', { id: j.id, couleur: teinte });
   ok('sans position, pas de mine', (await poste('mine', { id: mineur.id })).ko, 'sans position, pas de mine');
   await poste('ou', { id: mineur.id, lat: 43.7, lon: 5.18, prec: 2 });
-  await poste('ou', { id: pres.id, lat: 43.700012, lon: 5.18, prec: 2 });   /* ~1,3 m */
+  /* « Pres » commence LOIN : une mine ne saute que sur qui s'est APPROCHE. Sans ce
+     depart, le GPS d'interieur la ferait exploser sur quelqu'un qui n'a pas bouge —
+     c'est ce qui arrivait d'un bout a l'autre d'une piece. Il se rapprochera une fois
+     les mines posees : l'approche se mesure a partir de la pose. */
+  await poste('ou', { id: pres.id, lat: 43.70025, lon: 5.18, prec: 2 });    /* ~28 m */
   await poste('ou', { id: loin.id, lat: 43.7005, lon: 5.18, prec: 2 });     /* ~55 m */
   ok('la premiere mine se pose', (await poste('mine', { id: mineur.id })).amorcee, false);
   ok('la seconde amorce la premiere', (await poste('mine', { id: mineur.id })).amorcee, true);
@@ -164,11 +168,20 @@ async function arbitrage() {
      premiere version n'explosait que si le poseur en posait une autre — une grenade a
      retardement, pas une mine (« elles ne se declenchent pas quand quelqu'un passe
      proche »). */
+  /* AVANT toute approche : la seconde mine dort encore. Verifie ici et pas plus bas —
+     des que quelqu'un s'approche, les deux s'amorcent, et le poseur n'a plus de mine
+     dormante. */
+  const posees = await premierEtat('');
+  ok('le poseur garde sa seconde mine',
+    ((posees.joueurs || []).find((j) => j.nom === 'Mineur') || {}).mine, true);
+  await new Promise((r) => setTimeout(r, 400));
+  await poste('ou', { id: pres.id, lat: 43.700012, lon: 5.18, prec: 2 });   /* il arrive : ~1,3 m */
+  await new Promise((r) => setTimeout(r, 500));
   const sursis = await premierEtat('');
   const vu = (e, nom) => (e.joueurs || []).find((j) => j.nom === nom) || {};
   ok('celui qui est dessus est prevenu', vu(sursis, 'Pres').danger, (v) => v > 1500 && v <= 3000);
   ok('celui d\'en face, non', vu(sursis, 'Loin').danger, 0);
-  ok('et le poseur garde sa seconde mine', vu(sursis, 'Mineur').mine, true);
+
   await new Promise((r) => setTimeout(r, 3600));
   const apres = await premierEtat('');
   ok('passe le sursis, il saute', vu(apres, 'Pres').vivant, false);
@@ -199,11 +212,15 @@ async function arbitrage() {
   const reste = await poste('entre', { nom: 'Reste', equipe: 'bleu' });
   for (const j of [zap, flou, court, reste]) await poste('visage', { id: j.id, couleur: teinte });
   await poste('ou', { id: zap.id, lat: 43.71, lon: 5.18, prec: 4 });
+  /* tous arrivent de loin : c'est la condition d'une mine qui saute */
+  for (const j of [flou, court, reste]) {
+    await poste('ou', { id: j.id, lat: 43.71025, lon: 5.18, prec: j === flou ? 40 : 4 });
+  }
+  await poste('mine', { id: zap.id });
+  await new Promise((r) => setTimeout(r, 400));
   await poste('ou', { id: flou.id, lat: 43.710009, lon: 5.18, prec: 40 });   /* 1 m, GPS perdu */
   await poste('ou', { id: court.id, lat: 43.710009, lon: 5.18, prec: 4 });
   await poste('ou', { id: reste.id, lat: 43.710009, lon: 5.18, prec: 4 });
-  await poste('mine', { id: zap.id });
-  await poste('mine', { id: zap.id });
   await new Promise((r) => setTimeout(r, 700));
   await poste('ou', { id: court.id, lat: 43.710072, lon: 5.18, prec: 4 });   /* il s'enfuit */
   await new Promise((r) => setTimeout(r, 3200));
@@ -229,12 +246,14 @@ async function arbitrage() {
   /* LE DEBOGUEUR MONTRE TOUTES LES MINES, A TOUT LE MONDE, avec SA distance a chacune
      et ce qui l'empeche d'y sauter : c'est la seule facon de comprendre pourquoi une
      mine ne part pas — et la reponse la plus frequente sera « ton camp ». */
-  const mPasse = (vu(dort, 'Passe').mines || [])[0];
-  const mGuet = (vu(dort, 'Guet').mines || [])[0];
-  ok('chacun voit la mine, nommee par son poseur', `${mPasse && mPasse.de}/${mGuet && mGuet.de}`, 'Guet/Guet');
-  ok('avec SA distance', (mPasse && mPasse.d) > 50 && (mGuet && mGuet.d) < 2, true);
-  ok('et ce qui la retient : son camp pour le poseur', mGuet && mGuet.pourquoi, 'ton camp');
-  ok('la distance pour celui d\'en face', mPasse && mPasse.pourquoi, 'trop loin');
+  /* on lit LA mine de Guet : d'autres ont pu etre posees plus haut dans le banc. */
+  const deGuet = (j) => (vu(dort, j).mines || []).find((m) => m.de === 'Guet') || {};
+  const mPasse = deGuet('Passe');
+  const mGuet = deGuet('Guet');
+  ok('chacun voit la mine, nommee par son poseur', `${mPasse.de}/${mGuet.de}`, 'Guet/Guet');
+  ok('avec SA distance', mPasse.d > 50 && mGuet.d < 2, true);
+  ok('et ce qui la retient : son camp pour le poseur', mGuet.pourquoi, 'ton camp');
+  ok('la distance pour celui d\'en face', mPasse.pourquoi, 'trop loin');
   ok('et son poseur reste dessus sans rien craindre', vu(dort, 'Guet').danger, 0);
   await poste('ou', { id: passe.id, lat: 43.720012, lon: 5.18, prec: 5 });  /* il approche */
   await new Promise((r) => setTimeout(r, 700));
@@ -521,8 +540,12 @@ const COULEUR_T = `function essaiCouleurs() {
       GENS = [{ id: 'b', nom: 'Lea', couleur: Array.from({ length: 27 }, (_, i) => (i === 1 ? 1 : 0)) }];
       panneauDiag([], GENS, -1);
       const sansCorps = document.querySelector('#panDiag').textContent;
+      /* LE GPS EN TETE : tout le reste en decoule — distances aux mines, filtre de
+         position, filtre d'angle. Des coordonnees figees ou une marge de vingt metres
+         expliquent la moitie des surprises, encore faut-il les voir. */
+      const gpsEnTete = /^gps/i.test(document.querySelector('#panDiag').textContent.trim());
       VUE = vAvant; GENS = gAvant;
-      return ['vêtement', 'position', 'angle'].every((m) => sansCorps.includes(m));
+      return gpsEnTete && ['gps', 'vêtement', 'position', 'angle'].every((m) => sansCorps.includes(m));
     })(),
     /* LA CLARTE SEPARE DEUX TONS DE LA MEME FAMILLE. Avant qu'elle n'entre dans les
        cases chromatiques, un rouge vif et un bordeaux rendaient la MEME signature
@@ -895,7 +918,7 @@ setTimeout(async () => {
   ok('mais sur un ecart franc, l\'angle ne renverse rien', g.angle.franc, 'Cote');
   ok('le diagnostic est eteint par defaut', g.diagEteintParDefaut, true);
   ok('son bouton est visible et dessine', g.diagBouton, true);
-  ok('le panneau dit vetement, position et angle', g.diagPanneau, true);
+  ok('le panneau s\'ouvre sur le GPS, puis vetement, position et angle', g.diagPanneau, true);
   ok('et il se bascule', g.diagBascule, true);
   ok('ses couleurs sont celles des pastilles du salon', g.diagTeintes,
     'rgb(188,78,78) rgb(78,78,188) rgb(130,130,130)');
