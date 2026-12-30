@@ -20,10 +20,10 @@
  * donneraient un jeu ou la meme arme ne fait pas la meme chose selon le mode. */
 const ARMES_VUE = {
   pistolet: {
-    stats: { chargeur: 12, cadence: 340, recharge: 1600, degats: 1 },
+    stats: { chargeur: 12, cadence: 1000, recharge: 1600, degats: 10 },
     nom: 'PISTOLET',
-    court: 'une qui pardonne',
-    detail: '12 balles · recharge rapide',
+    court: 'un coup par seconde',
+    detail: '10 dégâts · 12 balles',
     large: 'min(52vw,230px)',
     svg: `<svg viewBox="0 0 300 210" aria-hidden="true">
       <defs>
@@ -56,11 +56,11 @@ const ARMES_VUE = {
     },
   },
 
-  fusil: {
-    stats: { chargeur: 30, cadence: 110, recharge: 2600, degats: 1 },
-    nom: 'FUSIL',
-    court: 'une qui arrose',
-    detail: '30 balles · tir rapide',
+  mitraillette: {
+    stats: { chargeur: 30, cadence: 500, recharge: 2600, degats: 4 },
+    nom: 'MITRAILLETTE',
+    court: 'deux coups par seconde',
+    detail: '4 dégâts · 30 balles',
     large: 'min(72vw,330px)',
     svg: `<svg viewBox="0 0 420 220" aria-hidden="true">
       <defs>
@@ -93,10 +93,10 @@ const ARMES_VUE = {
   },
 
   sniper: {
-    stats: { chargeur: 5, cadence: 1300, recharge: 3200, degats: 3 },
+    stats: { chargeur: 5, cadence: 6000, recharge: 3200, degats: 30 },
     nom: 'SNIPER',
-    court: 'une qui ne pardonne pas',
-    detail: '5 balles · tue en un coup',
+    court: 'un coup toutes les six secondes',
+    detail: '30 dégâts · tue net',
     large: 'min(80vw,370px)',
     svg: `<svg viewBox="0 0 460 230" aria-hidden="true">
       <defs>
@@ -153,8 +153,8 @@ function poseArme(nom) {
 function sonArme(nom) { vueArme(nom).son(); }
 
 /* Les trois cartes du choix d'arme, posees sur l'ecran de mort. */
-function dessineChoixArmes(courante) {
-  const hote = $('#choixArmes');
+function dessineChoixArmes(courante, ou) {
+  const hote = $(ou || '#choixArmes');
   if (!hote) return;
   hote.innerHTML = Object.keys(ARMES_VUE).map((k) => {
     const v = ARMES_VUE[k];

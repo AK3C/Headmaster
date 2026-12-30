@@ -185,13 +185,6 @@ function glisse(de, vers, duree, type, vol) {
 const sonTir = () => { glisse(1150, 170, 0.16, 'sawtooth', 0.17); souffle(0.09, 2600, 0.1); };
 const sonTouche = () => { bip(880, 0.06); setTimeout(() => bip(1480, 0.12, 'square', 0.12), 60); };
 const sonRecu = () => { glisse(300, 70, 0.32, 'sawtooth', 0.2); souffle(0.22, 700, 0.12); };
-/* Deux notes alternees, fort : on l'entend en courant, dos a l'ecran. */
-const sonAlarme = () => {
-  for (let k = 0; k < 3; k++) {
-    setTimeout(() => { bip(1046, 0.12, 'square', 0.16); }, k * 320);
-    setTimeout(() => { bip(784, 0.12, 'square', 0.16); }, k * 320 + 160);
-  }
-};
 const sonVide = () => { souffle(0.05, 3800, 0.09); setTimeout(() => souffle(0.04, 2600, 0.07), 70); };
 const sonCharge = () => {
   souffle(0.05, 1500, 0.1);
@@ -389,58 +382,14 @@ function ressemblanceCouleur(a, b) {
   return s;
 }
 
-/* ========================= OU L'ON EST, ET QUI ON PEUT VISER ===
- * Un filtre GROSSIER, et il faut le dire d'emblee : ces capteurs ne departagent pas deux
- * personnes cote a cote. La boussole derive de 20 a 40 degres en interieur — 1,5 m
- * d'ecart a quatre metres, soit la distance meme entre deux joueurs — et le GPS annonce
- * 3 a 5 m en plein ciel, 10 a 20 sous un toit. Leur seul emploi honnete est d'ecarter
- * l'ABSURDE : on ne touche pas quelqu'un qui est a l'autre bout du jardin, ou derriere
- * soi, meme si son t-shirt ressemble.
- *
- * REGLE DE CONDUITE : quand on ne sait pas, on n'ecarte rien. Position trop vieille,
- * absente, trop imprecise pour la distance en jeu — le filtre se tait. Un capteur qui
- * doute ne doit jamais empecher de jouer.
+/* LE JEU N'A PLUS DE GPS (30 decembre 2026). Deux telephones poses L'UN SUR L'AUTRE
+ * annoncaient des positions distantes de ONZE METRES : ce biais est propre a chaque
+ * recepteur, stable, et aucune moyenne ne l'enleve. Les applications natives s'en
+ * sortent avec ARKit/ARCore — du suivi visuel-inertiel au centimetre — auquel un
+ * navigateur n'a pas acces. Tout ce qui dependait d'une coordonnee (filtre de position,
+ * bonus d'angle, mines) est parti avec. Ne reste que ce que ce jeu sait vraiment faire :
+ * voir.
  */
-const PORTEE_M = 30;       /* au-dela, on ne vise plus personne : large pour un jardin */
-const CONE_DEG = 75;       /* demi-angle accepte : champ de la camera + derive de boussole */
-const OU_FRAIS = 30000;    /* une position plus vieille que ca ne dit plus rien */
-
-const rad = (d) => (d * Math.PI) / 180;
-
-function distanceM(a, b) {
-  const R = 6371000;
-  const dLat = rad(b.lat - a.lat), dLon = rad(b.lon - a.lon);
-  const x = Math.sin(dLat / 2) ** 2
-    + Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(dLon / 2) ** 2;
-  return 2 * R * Math.asin(Math.min(1, Math.sqrt(x)));
-}
-
-function capVers(a, b) {
-  const dLon = rad(b.lon - a.lon);
-  const y = Math.sin(dLon) * Math.cos(rad(b.lat));
-  const x = Math.cos(rad(a.lat)) * Math.sin(rad(b.lat))
-    - Math.sin(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.cos(dLon);
-  return (Math.atan2(y, x) * 180 / Math.PI + 360) % 360;
-}
-
-const ecartCap = (a, b) => Math.abs(((a - b + 540) % 360) - 180);
-
-/* Rend `true` des qu'un doute subsiste : c'est un filtre d'exclusion, pas une preuve. */
-function visable(moi, autre, maintenant) {
-  if (!moi || !autre || !moi.ou || !autre.ou) return true;
-  const t = maintenant || Date.now();
-  if (t - moi.ou.quand > OU_FRAIS || t - autre.ou.quand > OU_FRAIS) return true;
-  const d = distanceM(moi.ou, autre.ou);
-  const marge = (moi.ou.prec || 100) + (autre.ou.prec || 100);
-  /* TROP LOIN, meme en lui pretant toute la marge d'erreur des deux telephones. */
-  if (d - marge > PORTEE_M) return false;
-  /* L'ANGLE NE VAUT QUE SI LA POSITION EST PLUS FINE QUE LA DISTANCE. A deux metres avec
-     dix metres d'incertitude, la direction est un tirage au sort : on se tait. */
-  if (typeof moi.ou.cap !== 'number' || !(d > marge)) return true;
-  const flou = Math.atan2(marge, Math.max(1, d)) * 180 / Math.PI;
-  if (flou > 50) return true;
-  return ecartCap(moi.ou.cap, capVers(moi.ou, autre.ou)) <= CONE_DEG + flou;
-}
 
 /* ============== UN NOM NE PEUT DESIGNER QU'UN SEUL CORPS ===
  * Chaque corps etait nomme dans son coin : deux personnes a l'ecran pouvaient donc
@@ -460,24 +409,7 @@ function visable(moi, autre, maintenant) {
  * trancherait donc pas le cas a trancher. L'exclusivite, elle, ne coute rien et porte
  * precisement sur ce cas.
  */
-/* L'ANGLE DEPARTAGE, IL NE TRANCHE PAS. Quand deux vetements se ressemblent — « ca
- * hesite entre Capou et Fk, 50 % chacun » — la direction ou l'on vise est ce qui reste.
- * Elle entre donc comme un BONUS, jamais comme un filtre : au mieux douze centiemes,
- * de quoi separer deux candidats a egalite, pas de quoi renverser un ecart franc. Et
- * elle ne compte que si la position est plus fine que la distance en jeu — sinon elle
- * vaut zero pour tout le monde, ce qui ne change rien. */
-function bonusAngle(moi, autre) {
-  if (!moi?.ou || !autre?.ou || typeof moi.ou.cap !== 'number') return 0;
-  const d = distanceM(moi.ou, autre.ou);
-  const marge = (moi.ou.prec || 100) + (autre.ou.prec || 100);
-  if (!(d > marge)) return 0;
-  const flou = Math.atan2(marge, Math.max(1, d)) * 180 / Math.PI;
-  if (flou > 50) return 0;
-  const ec = ecartCap(moi.ou.cap, capVers(moi.ou, autre.ou));
-  return 0.12 * Math.max(0, 1 - ec / (CONE_DEG + flou));
-}
-
-function affecteCouleurs(sigs, gens, moi) {
+function affecteCouleurs(sigs, gens) {
   const paires = [];
   for (let i = 0; i < sigs.length; i++) {
     if (!sigs[i]) continue;
@@ -485,8 +417,7 @@ function affecteCouleurs(sigs, gens, moi) {
       if (!g.couleur) continue;
       const brut = ressemblanceCouleur(sigs[i], g.couleur);
       if (brut < SEUIL_COUL) continue;
-      const vu = (VUE?.joueurs || []).find((j) => j.id === g.id);
-      paires.push({ i, g, s: brut + (moi ? bonusAngle(moi, vu) : 0), brut });
+      paires.push({ i, g, s: brut, brut });
     }
   }
   paires.sort((a, b) => b.s - a.s);
@@ -637,7 +568,7 @@ async function boucle() {
     gens = GENS.filter((g) => g.couleur && (!ici.size || ici.has(g.id)));
     const amb = refLumiere(px);
     sigs = corps.map((b) => signatureCouleur(px, torseDuCorps(b), amb));
-    noms = affecteCouleurs(sigs, gens, VUE?.joueurs.find((j) => j.id === MOI));
+    noms = affecteCouleurs(sigs, gens);
   }
   corps.forEach((b, i) => {
     const dedans = b === vise;
@@ -685,11 +616,11 @@ function etiquettes(corps, video, canvas) {
   }
   /* on reconstruit, mais seulement quand la liste CHANGE : reecrire le HTML a chaque
      image ferait clignoter le texte. */
-  const cle = vivants.map((v) => v.j.id + v.j.vies + (v.j.vivant ? 1 : 0)).join('|');
+  const cle = vivants.map((v) => v.j.id + ':' + v.j.vies + (v.j.vivant ? 1 : 0)).join('|');
   if (cle !== hote.dataset.cle) {
     hote.dataset.cle = cle;
     hote.innerHTML = vivants.map((v) => `<div class="eti ${eqDe(v.j.equipe).cle}${v.j.vivant ? '' : ' mort'}" data-id="${v.j.id}">
-      <b>${v.j.nom}</b><span>${Array.from({ length: VUE.vies }, (_, i) => `<i class="${i < v.j.vies ? 'plein' : ''}"></i>`).join('')}</span></div>`).join('');
+      <b>${v.j.nom}</b><span><i style="width:${Math.max(0, Math.min(100, (v.j.vies / (VUE.vies || 30)) * 100)).toFixed(0)}%"></i></span></div>`).join('');
   }
   /* `cover` ROGNE les cotes : un corps vu au bord de l'image video tombe hors de l'ecran,
      et son etiquette avec lui. On la retient au bord plutot que de la laisser partir —
@@ -746,48 +677,6 @@ function panneauDiag(sigs, gens, iVise) {
   const lignes = [];
   const pc = (x) => Math.round(x * 100) + '%';
 
-  /* OU JE SUIS, EN TETE. Tout le reste en decoule — distances aux mines, filtre de
-     position, filtre d'angle — et quand ces trois-la se comportent bizarrement, la
-     premiere chose a regarder est la ligne du dessus : des coordonnees figees, une
-     marge de vingt metres ou un cap absent expliquent la moitie des surprises. */
-  if (moi?.ou) {
-    /* L'AGE SE CALCULE ENTRE DEUX HEURES DU SALON (`maintenant` et `quand`) : melanger
-       l'horloge du telephone a celle du serveur donnait un age faux de plusieurs
-       secondes, voire negatif. */
-    const age = Math.max(0, Math.round(((VUE.maintenant || 0) - moi.ou.quand) / 1000));
-    const depuis = ouDernier ? Math.round((Date.now() - ouDernier) / 1000) : null;
-    /* LES QUATRE DERNIERS CHIFFRES, ET RIEN D'AUTRE. Les premiers ne changent jamais
-       — on joue dans une cour, pas sur un continent — et ils rendaient illisible le
-       seul endroit ou il se passe quelque chose : la fin du nombre. Une unite du
-       dernier chiffre vaut onze centimetres. */
-    const court = (v) => v.toFixed(6).slice(-4);
-    lignes.push(`<b>gps</b> …${court(moi.ou.lat)}, …${court(moi.ou.lon)}`
-      + ` <span class="mou">±${Math.round(moi.ou.prec)} m`
-      + `${typeof moi.ou.cap === 'number' ? ` · cap ${Math.round(moi.ou.cap)}°` : ' · sans cap'}</span>`
-      /* LE BRUIT MESURE, pas celui que le telephone annonce : l'ecart reel entre ses
-         dernieres mesures. C'est lui qui dit si une distance veut dire quelque chose —
-         immobile, un telephone oscille couramment de cinq metres. */
-      + `${moi.bruit === null || moi.bruit === undefined ? ''
-        : ` <span class="${moi.bruit > 4 ? 'non' : 'mou'}">bouge de ${moi.bruit} m sur place</span>`}`
-      /* LA MEDIANE A SA LIGNE : c'est elle qui sert a toutes les distances, et la voir
-         a cote de la brute montre d'un coup d'oeil ce que le lissage absorbe. */
-      + `<br><b>médiane</b> ${moi.lisse
-        ? `…${court(moi.lisse.lat)}, …${court(moi.lisse.lon)}`
-        : '<span class="mou">pas encore</span>'}`
-      /* Une ligne courte, avec son propre libelle : enchainee a la precedente, elle
-         passait a la ligne et le « suivi arrete » flottait au-dessus du reste. */
-      + `<br><b>mesures</b> ${ouPoints}`
-      + ` <span class="mou">· reçue ${depuis === null ? '—' : depuis + ' s'}</span>`
-      + ` <span class="${age > 10 ? 'non' : 'mou'}">· envoyée ${age} s</span>`
-      + `${ouSuivi ? '' : ' <span class="non">· arrêté</span>'}`
-      + `${ouErreur ? ` <span class="non">· ${ouErreur}</span>` : ''}`);
-  } else {
-    lignes.push(`<b>gps</b> <span class="non">aucune position</span>`
-      + ` <span class="mou">· suivi ${ouSuivi ? 'actif' : '<b class="non">arrêté</b>'}`
-      + `${ouErreur ? ' · ' + ouErreur : ''}</span>`
-      + (MON_OU && typeof MON_OU.cap === 'number' ? ` <span class="mou">(cap ${Math.round(MON_OU.cap)}°)</span>` : ''));
-  }
-
   const sig = iVise >= 0 ? sigs[iVise] : null;
   if (sig && gens.length) {
     const notes = gens.map((g) => ({ nom: g.nom, s: ressemblanceCouleur(sig, g.couleur) }))
@@ -801,42 +690,6 @@ function panneauDiag(sigs, gens, iVise) {
     lignes.push(`<b>vêtement</b> <span class="mou">${sigs.length ? 'rien dans le viseur' : 'aucun corps vu'}</span>`);
   }
 
-  /* On detaille sur l'adversaire le plus proche : c'est celui qu'on essaie de toucher. */
-  const autres = (VUE?.joueurs || []).filter((j) => j.id !== MOI && j.ou && moi?.ou);
-  const avec = autres.map((j) => ({ j, d: distanceM(moi.ou, j.ou) })).sort((a, b) => a.d - b.d)[0];
-  if (!moi?.ou) {
-    lignes.push('<b>position</b> <span class="mou">pas de GPS — aucun filtre</span>');
-    lignes.push('<b>angle</b> <span class="mou">—</span>');
-  } else if (!avec) {
-    lignes.push(`<b>position</b> <span class="mou">personne d'autre n'a de position</span>`);
-    lignes.push(`<b>angle</b> <span class="mou">—</span> <span class="mou">±${Math.round(moi.ou.prec)} m</span>`);
-  } else {
-    const marge = (moi.ou.prec || 100) + (avec.j.ou.prec || 100);
-    const garde = visable(moi, avec.j);
-    lignes.push(`<b>position</b> <span class="${garde ? 'oui' : 'non'}">${avec.j.nom} à ${Math.round(avec.d)} m`
-      + ` ±${Math.round(marge)} m</span> ${garde ? 'gardé' : 'écarté'} <span class="mou">(max ${PORTEE_M} m)</span>`);
-    const flou = Math.atan2(marge, Math.max(1, avec.d)) * 180 / Math.PI;
-    if (typeof moi.ou.cap !== 'number') lignes.push('<b>angle</b> <span class="mou">pas de boussole</span>');
-    else if (!(avec.d > marge) || flou > 50) {
-      lignes.push(`<b>angle</b> <span class="mou">trop flou (±${Math.round(flou)}°) — filtre inactif</span>`);
-    } else {
-      const ec = Math.round(ecartCap(moi.ou.cap, capVers(moi.ou, avec.j.ou)));
-      lignes.push(`<b>angle</b> <span class="${ec <= CONE_DEG + flou ? 'oui' : 'non'}">${ec}°</span>`
-        + ` <span class="mou">(cône ${Math.round(CONE_DEG + flou)}°)</span>`);
-    }
-  }
-  /* LES MINES, EN DIRECT. Une ligne par mine posee : a quelle distance on en est, si
-     elle dort ou si elle est amorcee, et — quand elle ne peut pas partir — POURQUOI.
-     C'est le salon qui calcule la distance : lui seul a les positions, et envoyer les
-     coordonnees donnerait la carte des pieges adverses. */
-  for (const m of (moi?.mines || [])) {
-    const etat = m.amorcee ? '<span class="non">amorcée</span>'
-      : (m.pourquoi === 'prête' ? '<span class="oui">prête</span>' : `<span class="mou">${m.pourquoi}</span>`);
-    /* le nom sort du libelle : « mine Capou » dans une colonne de 74 px passait a la
-       ligne, et une liste de mines qui se dedouble ne se lit plus */
-    lignes.push(`<b>mine</b> ${m.de} · ${m.d === null ? '—' : m.d + ' m'} · ${etat}`);
-  }
-  if (!(moi?.mines || []).length) lignes.push('<b>mines</b> <span class="mou">aucune posée</span>');
   $('#panDiag').innerHTML = lignes.join('<br>');
 }
 
@@ -883,7 +736,6 @@ async function tire() {
 
   let cible = '';
   let rate = '';
-  let ecartes = 0;      /* joueurs retires par la position : trop loin, ou dans le dos */
   try {
     if (viseur) {
       /* on FIGE l'image : la cible a deja bouge quand la reponse arrive */
@@ -900,14 +752,11 @@ async function tire() {
         /* On nomme TOUS les corps de l'image d'un coup, pas seulement celui qu'on vise :
            c'est ce qui permet a un voisin de reclamer le nom qui lui va mieux, et donc
            a notre cible de recevoir le sien. */
-        const tousIds = (VUE?.joueurs || []);
-        const gardes = tousIds.filter((j) => j.id === MOI || visable(moi, j));
-        ecartes = tousIds.length - gardes.length;
-        const ici = new Set(gardes.map((j) => j.id));
+        const ici = new Set((VUE?.joueurs || []).map((j) => j.id));
         const gens = GENS.filter((g) => g.couleur && (!ici.size || ici.has(g.id)));
         const amb = refLumiere(ctx);
         const sigs = tous.map((b) => signatureCouleur(ctx, torseDuCorps(b), amb));
-        const id = affecteCouleurs(sigs, gens, moi)[tous.indexOf(corps)];
+        const id = affecteCouleurs(sigs, gens)[tous.indexOf(corps)];
         if (id && id.sur) {
           const vu = VUE.joueurs.find((j) => j.id === id.id);
           if (vu && vu.equipe !== moi.equipe && vu.vivant) cible = id.id;
@@ -920,8 +769,7 @@ async function tire() {
              ressemblance, au-dessus sans marge c'est que deux joueurs se ressemblent. */
           /* Si des joueurs ont ete retires par la position, c'est l'explication la plus
              probable du rate — et la seule que le tireur puisse corriger en bougeant. */
-          rate = id ? `inconnu (${id.nom} ${id.s.toFixed(2)})`
-            : (ecartes ? 'trop loin, ou pas dans cette direction' : 'personne d\'enregistré');
+          rate = id ? `inconnu (${id.nom} ${id.s.toFixed(2)})` : 'personne d\'enregistré';
         }
       }
     }
@@ -942,7 +790,6 @@ async function tire() {
 
 /* --------------------------------------------------------------- l'ecran de la partie */
 let viesVues = null;
-let dangerVu = false;
 let rechargeVue = 0;
 
 /* L'ANIMATION DE RECHARGE EST LOCALE. Le salon n'envoie un etat qu'au changement et une
@@ -981,12 +828,11 @@ function dessineJeu() {
   const s = Math.ceil(VUE.reste / 1000);
   $('#chrono').textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 
-  const vies = $('#vies');
-  if (vies.children.length !== VUE.vies) {
-    vies.innerHTML = Array.from({ length: VUE.vies }, () => '<i></i>').join('');
-  }
-  [...vies.children].forEach((e, i) => e.classList.toggle('plein', i < moi.vies));
-  const aupire = moi.vivant && moi.vies === 1;
+  /* UNE JAUGE, pas des segments : avec trente points et des armes qui en enlevent 4, 10
+     ou 30, c'est la DESCENTE qu'il faut voir. */
+  const part = Math.max(0, Math.min(1, moi.vies / (VUE.vies || 30)));
+  $('#viesJauge').style.width = (part * 100).toFixed(1) + '%';
+  const aupire = moi.vivant && part <= 0.34;
   $('#basJeu').classList.toggle('danger', aupire);
   $('#peril').classList.toggle('on', aupire);
   $('#perdu').classList.toggle('on', aupire);
@@ -1008,32 +854,10 @@ function dessineJeu() {
   $('#muns').classList.toggle('sec', moi.munitions <= Math.ceil(A.chargeur / 4));
   $('#feu').disabled = !moi.vivant || moi.munitions <= 0;
   rechargeEnCours(moi);
-  /* L'ALERTE DE MINE vient du salon : lui seul connait toutes les positions, et le
-     compte a rebours doit etre le meme pour tout le monde. */
-  const bM = $('#mine');
-  if (bM) {
-    bM.classList.toggle('posee', !!moi.mine);
-    /* `sansGps` ne desactive pas le bouton : il le grise. Appuyer dessus reste le moyen
-       de LANCER la recherche de position, et un bouton eteint ne s'appuie pas. */
-    bM.classList.toggle('sansGps', !moi.ou);
-    bM.disabled = !moi.vivant;
-  }
-  /* LE PANNEAU SE REFAIT A CHAQUE ETAT RECU, pas seulement apres une detection. Il
-     n'etait redessine que dans la boucle de vision, donc au mieux une fois toutes les
-     deux secondes — et jamais du tout si la camera ou la detection s'arretait. Des
-     coordonnees qui ne bougent pas peuvent n'etre qu'un affichage qui ne se refait
-     plus : il faut eliminer cette possibilite-la pour pouvoir lire les deux autres. */
+  /* LE PANNEAU SE REFAIT A CHAQUE ETAT RECU, pas seulement apres une detection : il
+     n'etait redessine que dans la boucle de vision, donc jamais si la camera ou la
+     detection s'arretait. */
   if (DIAG) panneauDiag([], GENS, -1);
-  const alerte = $('#alerteMine');
-  if (alerte) {
-    const danger = moi.danger || 0;
-    alerte.classList.toggle('on', danger > 0 && moi.vivant);
-    if (danger > 0) {
-      $('#mineTemps').textContent = Math.max(1, Math.ceil(danger / 1000));
-      if (!dangerVu) { sonAlarme(); if (navigator.vibrate) navigator.vibrate([120, 80, 120, 80, 200]); }
-    }
-    dangerVu = danger > 0;
-  }
   const bR = $('#recharger');
   if (bR) {
     const plein = moi.munitions >= A.chargeur;
@@ -1083,6 +907,7 @@ function dessineSalon() {
   /* A trois camps, « passer chez les autres » ne veut plus rien dire : le bouton
      annonce donc CELUI OU L'ON VA, et on tourne. */
   if (moi) $('#bCamp').textContent = 'PASSER CHEZ LES ' + eqDe(campSuivant(moi.equipe)).nom + 'S';
+  if (moi) $('#armeSalonNom').textContent = vueArme(moi.arme || 'pistolet').nom;
 }
 
 function campSuivant(actuel) {
@@ -1092,6 +917,21 @@ function campSuivant(actuel) {
 
 /* CHANGER DE CAMP SANS RESCANNER : le salon ne jette la couleur que si le PRENOM change
    (c'est lui qui designe la personne), pas l'equipe. */
+/* L'ARME SE CHOISIT AUSSI AVANT LA PARTIE. A terre, c'est trop tard pour decouvrir
+   qu'on n'aime pas le sniper — et le salon est le seul moment calme du jeu. */
+$('#bArmeSalon').onclick = () => {
+  const moi = VUE?.joueurs.find((j) => j.id === MOI);
+  dessineChoixArmes(moi?.arme || 'pistolet', '#choixArmesSalon');
+  $('#choixArmesSalon').classList.toggle('on');
+};
+$('#choixArmesSalon').addEventListener('pointerdown', (e) => {
+  const b = e.target.closest('[data-arme]');
+  if (!b) return;
+  e.preventDefault();
+  changeArme(b.dataset.arme);
+  $('#choixArmesSalon').classList.remove('on');
+});
+
 $('#bCamp').onclick = async () => {
   const moi = VUE?.joueurs.find((j) => j.id === MOI);
   if (!moi) return;
@@ -1144,13 +984,6 @@ async function surEtat(v) {
   const avant = VUE?.phase;
   const avantRev = VUE?.visagesRev;
   VUE = v;
-  /* LE SUIVI DE POSITION DEMARRE DES QUE LA PARTIE TOURNE, par quelque chemin qu'on y
-     arrive. Il n'etait lance que par `rejoinsLaPartie` — donc jamais quand la partie
-     etait lancee DEPUIS LE SALON, qui est le cas normal. Les seules coordonnees venaient
-     alors du bouton mine, qui prend un point unique : d'ou des coordonnees qui ne
-     changeaient « absolument jamais ». La fonction se garde elle-meme d'un second
-     demarrage. */
-  if (v.phase === 'partie' && MOI) suisMaPosition();
   /* Les signatures changent quand quelqu'un (re)fait son haut : sans ce rappel, chaque
      telephone resterait sur la liste du debut. */
   /* PAS DE `&& GENS.length` ICI. Cette condition a coute une partie entiere : un
@@ -1183,7 +1016,6 @@ async function surEtat(v) {
 async function rejoinsLaPartie(v) {
   if (v) VUE = v;
   if (VUE?.phase === 'partie') {
-    suisMaPosition();
     try { GENS = (await envoie('visages')).gens; } catch { GENS = []; }
     viesVues = null;
     ecran('ecrJeu');
@@ -1198,90 +1030,6 @@ function ecoute() {
   fluxSSE = new EventSource(`api/flux?s=${encodeURIComponent(SECRET)}&j=${encodeURIComponent(MOI)}`);
   fluxSSE.onmessage = (e) => { try { surEtat(JSON.parse(e.data)); } catch { /* bruit */ } };
   fluxSSE.onerror = () => { /* EventSource se rebranche tout seul */ };
-}
-
-/* ====================================== LES CAPTEURS, EN FOND ===
- * On ne les demande qu'une fois la partie commencee, et leur refus ne change rien au
- * jeu : sans eux, `visable()` laisse tout passer. Le cap vient de la boussole ABSOLUE
- * (iOS la donne a l'envers, d'ou la soustraction), la position d'un `watchPosition` peu
- * gourmand — on n'a pas besoin du metre pres, seulement de l'ordre de grandeur.
- */
-let MON_OU = null, ouEnvoye = 0, ouSuivi = null;
-/* De quoi distinguer « le GPS ne bouge pas » de « on ne recoit plus rien » : sans ce
-   compteur, les deux donnent le meme ecran — des coordonnees figees. */
-let ouPoints = 0, ouDernier = 0, ouErreur = '';
-
-function surCap(e) {
-  const brut = typeof e.webkitCompassHeading === 'number'
-    ? e.webkitCompassHeading
-    : (e.absolute && typeof e.alpha === 'number' ? (360 - e.alpha) % 360 : null);
-  if (brut === null) return;
-  if (!MON_OU) MON_OU = {};
-  MON_OU.cap = brut;
-}
-
-/* LA BOUSSOLE SE DEMANDE SUR UN GESTE, et c'est pour ca qu'elle n'arrivait jamais :
-   iOS refuse `requestPermission()` appele tout seul — silencieusement, l'ecran de
-   diagnostic affichait « pas de boussole » sans qu'on sache pourquoi. On attend donc le
-   premier contact avec l'ecran de jeu, qui en est un. */
-let capDemande = false;
-async function demandeBoussole() {
-  if (capDemande) return;
-  capDemande = true;
-  try {
-    const D = window.DeviceOrientationEvent;
-    if (D && typeof D.requestPermission === 'function') {
-      const rep = await D.requestPermission();
-      if (rep !== 'granted') return;
-    }
-    window.addEventListener('deviceorientationabsolute', surCap, true);
-    window.addEventListener('deviceorientation', surCap, true);
-  } catch { /* sans boussole, on ne filtre que sur la distance */ }
-}
-
-async function suisMaPosition() {
-  if (ouSuivi) return;
-  /* le premier appui sur l'ecran de jeu vaut geste : c'est la que la demande part */
-  document.addEventListener('pointerdown', demandeBoussole, { once: true, capture: true });
-  if (!navigator.geolocation) return;
-
-  /* ON VA CHERCHER LA POSITION, ON NE L'ATTEND PAS. `watchPosition` ne rappelle son
-     callback que si la position change ASSEZ : en interieur elle fige, le telephone se
-     tait, et le salon garde indefiniment le dernier point — « les coordonnees ne
-     changent absolument jamais ». On demande donc une mesure FRAICHE toutes les trois
-     secondes (`maximumAge: 0`, sinon le navigateur ressert son cache), en gardant le
-     watch pour les cas ou il parle de lui-meme. */
-  /* UN REFUS DOIT SE VOIR. Les deux rappels d'erreur etaient vides : permission
-     refusee, position indisponible ou delai depasse donnaient le meme ecran muet — des
-     coordonnees figees, sans rien pour distinguer les trois. */
-  const rate = (e) => {
-    ouErreur = e && e.code === 1 ? 'refusé'
-      : e && e.code === 2 ? 'position indisponible'
-        : e && e.code === 3 ? 'délai dépassé' : 'erreur';
-  };
-  ouSuivi = navigator.geolocation.watchPosition(recoitPoint, rate,
-    { enableHighAccuracy: true, maximumAge: 0, timeout: 20000 });
-  setInterval(() => {
-    if (!SECRET || !MOI) return;
-    navigator.geolocation.getCurrentPosition(recoitPoint, rate,
-      { enableHighAccuracy: true, maximumAge: 0, timeout: 8000 });
-  }, 3000);
-}
-
-function recoitPoint(p) {
-  MON_OU = Object.assign(MON_OU || {}, {
-    lat: p.coords.latitude, lon: p.coords.longitude,
-    prec: Math.max(1, p.coords.accuracy || 100),
-  });
-  ouPoints++;
-  ouDernier = Date.now();
-  ouErreur = '';
-  const t = Date.now();
-  /* une fois toutes les deux secondes et demie : la position d'un joueur qui court ne
-     change pas assez vite pour justifier davantage, et le salon n'est pas une balise */
-  if (t - ouEnvoye < 2500 || !SECRET || !MOI) return;
-  ouEnvoye = t;
-  envoie('ou', MON_OU).catch(() => { /* le filtre se taira, c'est tout */ });
 }
 
 /* ====================================================================== les ecrans === */
@@ -1415,8 +1163,6 @@ $('#bRejouer').onclick = async () => {
 $('#feu').addEventListener('pointerdown', (e) => { e.preventDefault(); tire(); });
 $('#recharger').addEventListener('pointerdown', (e) => { e.preventDefault(); recharge(); });
 $('#viser').addEventListener('pointerdown', (e) => { e.preventDefault(); vise(); });
-$('#mine').addEventListener('pointerdown', (e) => { e.preventDefault(); poseMine(); });
-
 /* UN BOUTON, PAS UN GESTE SECRET. Le diagnostic etait cache derriere un appui long sur
    les munitions : personne ne l'a trouve. Un outil qu'on sort quand ca se passe mal doit
    etre sous les yeux. */
@@ -1428,41 +1174,16 @@ function basculeDiag() {
 }
 $('#diag').addEventListener('pointerdown', (e) => { e.preventDefault(); basculeDiag(); });
 
-/* On pose la mine ou l'on se trouve : c'est le salon qui le sait, puisque c'est lui qui
-   recoit nos positions. Sans position, pas de mine — et il le dit. */
-async function poseMine() {
-  if (typeof ROBO !== 'undefined' && ROBO.on) return;     /* pas de mines contre les robots */
-  /* SANS POSITION, ON LA DEMANDE AU LIEU DE REFUSER. Le suivi de position tourne en
-     fond, mais il peut n'avoir encore rien trouve — en interieur, un premier point GPS
-     demande parfois une dizaine de secondes. Le bouton declenche donc une recherche, le
-     dit, et pose la mine des qu'elle arrive. */
-  if (!MON_OU || typeof MON_OU.lat !== 'number') {
-    annonce('on cherche ta position…', '#e0a33a');
-    const eu = await unPoint();
-    if (!eu) { annonce('pas de GPS ici — pas de mine', '#8b97a8'); return; }
-  }
-  try {
-    const r = await envoie('mine');
-    if (r.ignore) return;
-    bip(300, 0.08, 'square', 0.12);
-    annonce(r.amorcee ? 'MINE AMORCÉE' : 'mine posée', '#e0a33a');
-  } catch (e) { annonce(e.message, '#8b97a8'); }
+/* UN BOUTON, PAS UN GESTE SECRET. Le diagnostic etait cache derriere un appui long sur
+   les munitions : personne ne l'a trouve. Un outil qu'on sort quand ca se passe mal doit
+   etre sous les yeux. */
+function basculeDiag() {
+  DIAG = !DIAG;
+  $('#diag').classList.toggle('on', DIAG);
+  $('#panDiag').classList.toggle('on', DIAG);
+  bip(DIAG ? 900 : 500, 0.05, 'square', 0.1);
 }
-
-/* Un point, tout de suite, et on l'envoie : c'est aussi ce qui declenche la demande
-   d'autorisation si elle n'a jamais ete posee. */
-function unPoint() {
-  return new Promise((ok) => {
-    if (!navigator.geolocation) return ok(false);
-    navigator.geolocation.getCurrentPosition(async (p) => {
-      MON_OU = Object.assign(MON_OU || {}, {
-        lat: p.coords.latitude, lon: p.coords.longitude,
-        prec: Math.max(1, p.coords.accuracy || 100),
-      });
-      try { await envoie('ou', MON_OU); ok(true); } catch { ok(false); }
-    }, () => ok(false), { enableHighAccuracy: true, maximumAge: 10000, timeout: 12000 });
-  });
-}
+$('#diag').addEventListener('pointerdown', (e) => { e.preventDefault(); basculeDiag(); });
 
 /* Le zoom est NUMERIQUE : on agrandit l'image recue, on ne demande rien a l'objectif.
    La detection, elle, continue de travailler sur l'image ENTIERE — ce qui est hors du

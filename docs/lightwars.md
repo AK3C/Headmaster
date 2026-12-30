@@ -1033,3 +1033,39 @@ Ce n'est pas un defaut, c'est le capteur — mais ca disqualifie tout seuil plus
   telephone s'attribue — les deux different souvent, et c'est le premier qui dit si une
   distance veut dire quelque chose.
 - L'affichage reste la mesure **brute** : c'est elle qu'on veut pouvoir juger.
+
+
+## Le GPS disparait, trois armes le remplacent (30 decembre 2026)
+
+**Deux telephones poses L'UN SUR L'AUTRE annoncaient onze metres d'ecart** (Antoine, en
+comparant les coordonnees affichees : 100 unites de sixieme decimale en latitude, 50 en
+longitude). Ce biais est **propre a chaque recepteur**, stable, et aucune moyenne ne
+l'enleve — seule une mesure differentielle y echappe, et un rayon de mine de 1,5 m ne
+pouvait donc jamais etre atteint.
+
+Recherche faite, les applications natives ne s'appuient pas sur le GPS pour ca :
+[AR Laser Tag](https://play.google.com/store/apps/details?id=com.zt.lightwars.fun) et ses
+semblables tournent sur **ARKit/ARCore** — du suivi visuel-inertiel au centimetre, une
+carte 3D partagee entre les telephones — et ne gardent le GPS que comme **secours en
+exterieur**, « precis a 3-10 m, pour de grands espaces ouverts, avec un cone de tir
+elargi pour compenser ». Un navigateur n'a acces a rien de tout cela.
+
+**Tout ce qui dependait d'une coordonnee est donc parti** : le filtre de position, le
+bonus d'angle, les mines, le suivi, le journal, les lignes GPS du debogueur. Ne reste que
+ce que ce jeu sait vraiment faire — **voir**.
+
+A la place, **trois armes qui se distinguent par le RYTHME** autant que par les degats,
+sur **trente points de vie** :
+
+| | cadence | degats | il faut |
+|---|---|---|---|
+| **pistolet** | 1 s | 10 | 3 coups |
+| **mitraillette** | 0,5 s | 4 | 8 coups |
+| **sniper** | 6 s | 30 | **1 coup** |
+
+- **la barre de vie devient continue** : avec trois vies, trois traits disaient tout ;
+  avec trente points et des armes qui en enlevent 4, 10 ou 30, c'est la **descente** qu'il
+  faut voir, coup par coup. Les etiquettes des adversaires suivent la meme regle.
+- **l'arme se choisit AUSSI au salon**, par un bouton qui porte celle qu'on porte et
+  ouvre les trois. A terre, il est trop tard pour decouvrir qu'on n'aime pas le sniper —
+  et le salon est le seul moment calme du jeu.

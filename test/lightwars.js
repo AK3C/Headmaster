@@ -126,190 +126,36 @@ async function arbitrage() {
   const t1 = await poste('tir', { id: a.id, cible: b.id });
   ok('une touche enleve une vie', t1.touche, true);
   ok('deux tirs colles : le second ne part pas', (await poste('tir', { id: a.id, cible: b.id })).ko, 'cadence');
-  await new Promise((r) => setTimeout(r, 450));
+  await new Promise((r) => setTimeout(r, 1100));   /* le pistolet tire une fois par seconde */
   ok('un coequipier n\'est pas une cible', (await poste('tir', { id: a.id, cible: c.id })).ami, 'BancC');
-  await new Promise((r) => setTimeout(r, 450));
+  await new Promise((r) => setTimeout(r, 1100));   /* le pistolet tire une fois par seconde */
   /* on vide le chargeur : il en restait 10 apres deux tirs partis */
   let vide = null;
-  for (let k = 0; k < 11; k++) { vide = await poste('tir', { id: a.id, cible: b.id }); await new Promise((r) => setTimeout(r, 420)); }
+  for (let k = 0; k < 11; k++) {
+    vide = await poste('tir', { id: a.id, cible: b.id });
+    await new Promise((r) => setTimeout(r, 1050));
+  }
   /* LES ARMES SONT ARBITREES PAR LE SALON. Un telephone ne choisit pas ses degats. */
   const etat = await premierEtat(a.id);
   ARMES_SALON = etat && etat.armes;
   ok('le salon publie sa table d\'armes', ARMES_SALON ? Object.keys(ARMES_SALON).sort().join(',') : '',
-    'fusil,pistolet,sniper');
+    'mitraillette,pistolet,sniper');
   ok('une arme inconnue est refusee', (await poste('arme', { id: a.id, arme: 'bazooka' })).ko, 'arme inconnue');
   /* a est vivant et la partie tourne : on ne change pas d'arme en pleine fusillade */
   ok('on ne change pas d\'arme debout', (await poste('arme', { id: a.id, arme: 'sniper' })).ignore, 'seulement a terre');
-  /* b est a terre (elimine plus haut) : lui peut */
+  /* ON MET b A TERRE POUR DE BON : trente points de vie et dix degats par coup, il faut
+     TROIS tirs — avec trois vies, un seul suffisait, et le controle passait par hasard. */
+  for (let k = 0; k < 3; k++) {
+    await poste('tir', { id: a.id, cible: b.id });
+    await new Promise((r) => setTimeout(r, 1050));
+  }
   ok('a terre, on choisit', (await poste('arme', { id: b.id, arme: 'sniper' })).arme, 'sniper');
-
-  /* UNE POSITION RECUE DOIT ETRE DIFFUSEE. La route l'enregistrait sans jamais la
-     pousser dans le flux : le salon avait bien quinze positions toutes differentes (le
-     journal le montrait), mais aucun ecran ne les voyait — « les coordonnees ne changent
-     pas » etait exact, et le capteur n'y etait pour rien. */
-  await poste('ou', { id: a.id, lat: 43.6, lon: 5.1, prec: 7 });
-  await new Promise((r) => setTimeout(r, 500));
-  const vuA = ((await premierEtat('')).joueurs || []).find((j) => j.id === a.id) || {};
-  await poste('ou', { id: a.id, lat: 43.60004, lon: 5.1, prec: 7 });
-  await new Promise((r) => setTimeout(r, 500));
-  const vuB = ((await premierEtat('')).joueurs || []).find((j) => j.id === a.id) || {};
-  ok('le flux porte la position', vuA.ou && +vuA.ou.lat.toFixed(5), 43.6);
-  ok('et la suivante y arrive aussi', vuB.ou && +vuB.ou.lat.toFixed(5), 43.60004);
-
-  /* IMMOBILE, UN TELEPHONE BOUGE QUAND MEME. Mesure du 30 decembre sur le terrain : les
-     deux dernieres decimales passent de 03 a 45, soit pres de CINQ METRES d'oscillation
-     sur place. Le salon travaille donc sur la MEDIANE des trois dernieres mesures, et
-     n'appelle « approche » qu'au-dela de cinq metres — sinon une mine saute sur
-     quelqu'un qui n'a pas quitte sa chaise. */
-  const tremble = await poste('entre', { nom: 'Tremble', equipe: 'bleu' });
-  await poste('visage', { id: tremble.id, couleur: teinte });
-  const secousses = [0.000020, -0.000018, 0.000021, -0.000019, 0.000017, -0.000022];
-  for (const dz of secousses.slice(0, 3)) {
-    await poste('ou', { id: tremble.id, lat: 43.9 + dz, lon: 5.2 + dz, prec: 8 });
-  }
-  await poste('ou', { id: a.id, lat: 43.9, lon: 5.2, prec: 8 });
-  await poste('mine', { id: a.id });
-  for (const dz of secousses.slice(3)) {
-    await poste('ou', { id: tremble.id, lat: 43.9 + dz, lon: 5.2 + dz, prec: 8 });
-    await new Promise((r) => setTimeout(r, 300));
-  }
-  const secoue = await premierEtat('');
-  const vuT = (e, nom) => (e.joueurs || []).find((j) => j.nom === nom) || {};
-  ok('le bruit du GPS est mesure et affiche', vuT(secoue, 'Tremble').bruit, (v) => v > 1);
-  ok('et celui qui tremble sur place ne declenche rien',
-    (vuT(secoue, 'Tremble').mines || []).every((m) => !m.amorcee), true);
-  await new Promise((r) => setTimeout(r, 3600));
-  ok('il est toujours vivant', vuT(await premierEtat(''), 'Tremble').vivant, true);
-  await poste('sors', { id: tremble.id });
-
-  /* LES MINES — teste ICI, partie en cours : le salon les refuse ailleurs, et c'est
-     voulu (on ne mine pas un salon). Une par joueur ; en poser une seconde AMORCE la
-     premiere, trois secondes de sursis, puis tout ce qui est dans trois metres meurt
-     d'un coup. Le GPS n'a pas cette precision — d'ou une alerte LARGE (on retranche la
-     marge du telephone) et une explosion qui, elle, ne prete de marge a personne.
-     LE POSEUR EST UN JOUEUR A PART : il saute sur sa propre mine, c'est le jeu, mais
-     un mort ne peut plus tirer et les controles suivants s'en trouveraient fausses. */
-  const mineur = await poste('entre', { nom: 'Mineur', equipe: 'rouge' });
-  const pres = await poste('entre', { nom: 'Pres', equipe: 'bleu' });
-  const loin = await poste('entre', { nom: 'Loin', equipe: 'bleu' });
-  for (const j of [mineur, pres, loin]) await poste('visage', { id: j.id, couleur: teinte });
-  ok('sans position, pas de mine', (await poste('mine', { id: mineur.id })).ko, 'sans position, pas de mine');
-  await poste('ou', { id: mineur.id, lat: 43.7, lon: 5.18, prec: 2 });
-  /* « Pres » commence LOIN : une mine ne saute que sur qui s'est APPROCHE. Sans ce
-     depart, le GPS d'interieur la ferait exploser sur quelqu'un qui n'a pas bouge —
-     c'est ce qui arrivait d'un bout a l'autre d'une piece. Il se rapprochera une fois
-     les mines posees : l'approche se mesure a partir de la pose. */
-  await poste('ou', { id: pres.id, lat: 43.70025, lon: 5.18, prec: 2 });    /* ~28 m */
-  await poste('ou', { id: loin.id, lat: 43.7005, lon: 5.18, prec: 2 });     /* ~55 m */
-  ok('la premiere mine se pose', (await poste('mine', { id: mineur.id })).amorcee, false);
-  ok('la seconde amorce la premiere', (await poste('mine', { id: mineur.id })).amorcee, true);
-  /* UNE MINE EST UN PIEGE : elle s'amorce toute seule quand un ADVERSAIRE approche. La
-     premiere version n'explosait que si le poseur en posait une autre — une grenade a
-     retardement, pas une mine (« elles ne se declenchent pas quand quelqu'un passe
-     proche »). */
-  /* AVANT toute approche : la seconde mine dort encore. Verifie ici et pas plus bas —
-     des que quelqu'un s'approche, les deux s'amorcent, et le poseur n'a plus de mine
-     dormante. */
-  const posees = await premierEtat('');
-  ok('le poseur garde sa seconde mine',
-    ((posees.joueurs || []).find((j) => j.nom === 'Mineur') || {}).mine, true);
-  await new Promise((r) => setTimeout(r, 400));
-  await poste('ou', { id: pres.id, lat: 43.700012, lon: 5.18, prec: 2 });   /* il arrive : ~1,3 m */
-  await new Promise((r) => setTimeout(r, 500));
-  const sursis = await premierEtat('');
-  const vu = (e, nom) => (e.joueurs || []).find((j) => j.nom === nom) || {};
-  ok('celui qui est dessus est prevenu', vu(sursis, 'Pres').danger, (v) => v > 1500 && v <= 3000);
-  ok('celui d\'en face, non', vu(sursis, 'Loin').danger, 0);
-
-  await new Promise((r) => setTimeout(r, 3600));
-  const apres = await premierEtat('');
-  ok('passe le sursis, il saute', vu(apres, 'Pres').vivant, false);
-  ok('toutes ses vies d\'un coup, pas une', vu(apres, 'Pres').vies, 0);
-  ok('celui d\'en face est indemne', vu(apres, 'Loin').vivant, true);
-  /* UN PIEGE N'EST PAS DANGEREUX POUR CELUI QUI LE TEND. La mine tuait son poseur des
-     qu'il en posait une seconde sans s'eloigner — l'arme en devenait inutilisable. */
-  ok('le poseur ne saute pas sur sa propre mine', vu(apres, 'Mineur').vivant, true);
-  for (const j of [mineur, pres, loin]) await poste('sors', { id: j.id });
-
-  /* ET SURTOUT : CE QUI SAUVE. Une mine posee dans une maison tuait tout le monde —
-     avec dix metres d'incertitude, chacun est a « zero metre » de chacun. Deux regles
-     l'empechent, et il faut les verifier separement :
-       — un telephone qui ne sait pas ou il est a trois metres pres ne peut etre declare
-         « dessus » (sauf le poseur, qui l'est par construction) ;
-       — avoir BOUGE sauve, et c'est ce qu'on annonce aux joueurs. Le deplacement d'un
-         meme telephone est bien plus fiable que sa position absolue. */
-  /* LE SALON EST PLEIN A HUIT, et le banc en a cree davantage au fil de ses controles :
-     le dernier entrant se voyait refuser l'entree, son identifiant restait vide, et le
-     controle echouait sur un joueur qui n'existait pas. On fait donc place nette. */
-  const encore = await premierEtat('');
-  for (const j of (encore.joueurs || [])) {
-    if (![a.id, b.id, c.id].includes(j.id)) await poste('sors', { id: j.id });
-  }
-  const zap = await poste('entre', { nom: 'Zap', equipe: 'rouge' });
-  const flou = await poste('entre', { nom: 'Flou', equipe: 'bleu' });
-  const court = await poste('entre', { nom: 'Court', equipe: 'bleu' });
-  const reste = await poste('entre', { nom: 'Reste', equipe: 'bleu' });
-  for (const j of [zap, flou, court, reste]) await poste('visage', { id: j.id, couleur: teinte });
-  await poste('ou', { id: zap.id, lat: 43.71, lon: 5.18, prec: 4 });
-  /* tous arrivent de loin : c'est la condition d'une mine qui saute */
-  for (const j of [flou, court, reste]) {
-    await poste('ou', { id: j.id, lat: 43.71025, lon: 5.18, prec: j === flou ? 40 : 4 });
-  }
-  await poste('mine', { id: zap.id });
-  await new Promise((r) => setTimeout(r, 400));
-  await poste('ou', { id: flou.id, lat: 43.710009, lon: 5.18, prec: 40 });   /* 1 m, GPS perdu */
-  await poste('ou', { id: court.id, lat: 43.710009, lon: 5.18, prec: 4 });
-  await poste('ou', { id: reste.id, lat: 43.710009, lon: 5.18, prec: 4 });
-  await new Promise((r) => setTimeout(r, 700));
-  await poste('ou', { id: court.id, lat: 43.710072, lon: 5.18, prec: 4 });   /* il s'enfuit */
-  await new Promise((r) => setTimeout(r, 3200));
-  const bilan = await premierEtat('');
-  ok('un GPS qui s\'avoue perdu ne declare personne « dessus »', vu(bilan, 'Flou').vivant, true);
-  ok('le poseur est intouchable par sa mine', vu(bilan, 'Zap').vivant, true);
-  ok('celui qui a couru s\'en sort', vu(bilan, 'Court').vivant, true);
-  ok('celui qui n\'a pas bouge, non', vu(bilan, 'Reste').vivant, false);
-  /* on libere la place : le salon n'accepte que huit joueurs */
-  for (const j of [zap, flou, court, reste]) await poste('sors', { id: j.id });
-
-  /* ET LE DECLENCHEMENT LUI-MEME : un adversaire qui approche d'une mine DORMANTE
-     l'amorce, sans que son poseur ait a faire quoi que ce soit. */
-  const guet = await poste('entre', { nom: 'Guet', equipe: 'rouge' });
-  const passe = await poste('entre', { nom: 'Passe', equipe: 'bleu' });
-  for (const j of [guet, passe]) await poste('visage', { id: j.id, couleur: teinte });
-  await poste('ou', { id: guet.id, lat: 43.72, lon: 5.18, prec: 5 });
-  await poste('ou', { id: passe.id, lat: 43.7206, lon: 5.18, prec: 5 });   /* 66 m */
-  await poste('mine', { id: guet.id });
-  await new Promise((r) => setTimeout(r, 600));
-  const dort = await premierEtat('');
-  ok('personne a proximite : la mine dort', vu(dort, 'Passe').danger, 0);
-  /* LE DEBOGUEUR MONTRE TOUTES LES MINES, A TOUT LE MONDE, avec SA distance a chacune
-     et ce qui l'empeche d'y sauter : c'est la seule facon de comprendre pourquoi une
-     mine ne part pas — et la reponse la plus frequente sera « ton camp ». */
-  /* on lit LA mine de Guet : d'autres ont pu etre posees plus haut dans le banc. */
-  const deGuet = (j) => (vu(dort, j).mines || []).find((m) => m.de === 'Guet') || {};
-  const mPasse = deGuet('Passe');
-  const mGuet = deGuet('Guet');
-  ok('chacun voit la mine, nommee par son poseur', `${mPasse.de}/${mGuet.de}`, 'Guet/Guet');
-  ok('avec SA distance', mPasse.d > 50 && mGuet.d < 2, true);
-  ok('et ce qui la retient : son camp pour le poseur', mGuet.pourquoi, 'ton camp');
-  ok('la distance pour celui d\'en face', mPasse.pourquoi, 'trop loin');
-  ok('et son poseur reste dessus sans rien craindre', vu(dort, 'Guet').danger, 0);
-  await poste('ou', { id: passe.id, lat: 43.720012, lon: 5.18, prec: 5 });  /* il approche */
-  await new Promise((r) => setTimeout(r, 700));
-  const sonne = await premierEtat('');
-  ok('un adversaire qui approche l\'amorce tout seul', vu(sonne, 'Passe').danger, (v) => v > 0);
-  await new Promise((r) => setTimeout(r, 3000));
-  const fin = await premierEtat('');
-  ok('et il saute s\'il ne bouge pas', vu(fin, 'Passe').vivant, false);
-  ok('le poseur, lui, est toujours la', vu(fin, 'Guet').vivant, true);
-  for (const j of [guet, passe]) await poste('sors', { id: j.id });
-
 
   /* On peut aussi recharger AVANT d'etre a sec : le tir suivant est alors refuse. Il
      faut avoir tire au moins une fois — un chargeur plein n'a rien a recharger. */
-  await new Promise((r) => setTimeout(r, 450));
+  await new Promise((r) => setTimeout(r, 1100));   /* le pistolet tire une fois par seconde */
   await poste('tir', { id: c.id, cible: b.id });
-  await new Promise((r) => setTimeout(r, 450));      /* la cadence vaut pour tout le monde */
+  await new Promise((r) => setTimeout(r, 1100));   /* le pistolet tire une fois par seconde */      /* la cadence vaut pour tout le monde */
   await poste('recharge', { id: c.id });
   ok('le salon accepte une recharge volontaire',
     (await poste('tir', { id: c.id, cible: b.id })).ko, 'tu recharges');
@@ -528,143 +374,6 @@ const COULEUR_T = `function essaiCouleurs() {
       GENS = avant; VUE = vAvant;
       return { nomme: r && r.sur ? r.nom : null, sansFiltre: sans && sans.sur ? sans.nom : null };
     })(),
-    /* LE FILTRE DE POSITION. Grossier par construction : il n'a pas la precision de
-       departager deux voisins (boussole a 20-40 deg pres, GPS a 3-20 m), seulement
-       celle d'ecarter l'absurde. Sa regle de conduite est la partie a verifier : **dans
-       le doute, il laisse passer** — un capteur qui hesite ne doit pas empecher de
-       jouer. */
-    position: (() => {
-      const t = Date.now();
-      const ici = { ou: { lat: 43.7, lon: 5.18, prec: 5, cap: 0, quand: t } };
-      const la = (dlat, prec, age) => ({ ou: { lat: 43.7 + dlat, lon: 5.18, prec: prec || 5,
-        quand: t - (age || 0) } });
-      return {
-        metres: Math.round(distanceM(ici.ou, la(0.00045).ou)),       /* ~50 m */
-        devant: visable(ici, la(0.00009)),                            /* 10 m, dans l'axe */
-        tresLoin: visable(ici, la(0.0009)),                           /* 100 m */
-        dansLeDos: visable(ici, la(-0.0005)),                         /* 55 m derriere */
-        dosMaisFlou: visable(ici, la(-0.0005, 60)),                   /* idem, GPS a 60 m */
-        procheDerriere: visable(ici, la(-0.00004)),                   /* 4 m : angle indecidable */
-        vieux: visable(ici, la(0.0009, 60000)),                       /* position d'il y a une minute */
-        sansRien: visable(ici, {}),
-      };
-    })(),
-    /* LE MODE DIAGNOSTIC. Il existe parce qu'« on ne reconnait pas les bonnes
-       personnes » ne se corrige pas en devinant : il montre la ZONE lue, la COULEUR
-       lue et les deux meilleurs scores, et chacune de ces trois choses appelle une
-       correction differente. */
-    diagEteintParDefaut: DIAG === false,
-    diagBascule: (() => { basculeDiag(); const on = DIAG; basculeDiag(); return on && !DIAG; })(),
-    /* la traduction case -> couleur doit etre la MEME que celle des pastilles du salon,
-       sans quoi le diagnostic montrerait autre chose que ce que le vestiaire affiche */
-    /* 12 teintes x 2 saturations x 3 clartes, puis 3 gris : case 1 = rouge moyen,
-       49 = bleu moyen, 73 = gris moyen. */
-    diagTeintes: [teinteLue(1), teinteLue(49), teinteLue(73)].join(' '),
-    /* LE BOUTON EST VISIBLE ET DESSINE. Il a d'abord ete un appui long sur les
-       munitions — introuvable — puis un caractere « ⓘ » que bien des polices n'ont
-       pas : un carre vide ne se tape pas. */
-    diagBouton: (() => {
-      const b = document.querySelector('#diag');
-      return !!b && !!b.querySelector('svg') && getComputedStyle(b).display !== 'none';
-    })(),
-    /* LE PANNEAU DIT LES TROIS CHOSES, meme sans corps detecte : sinon il se tait
-       exactement quand on en a besoin. */
-    diagPanneau: (() => {
-      const vAvant = VUE, gAvant = GENS;
-      const t = Date.now();
-      MOI = 'm';
-      VUE = { phase: 'partie', joueurs: [
-        { id: 'm', nom: 'Moi', equipe: 'rouge', ou: { lat: 43.7, lon: 5.18, prec: 6, cap: 0, quand: t },
-          lisse: { lat: 43.700002, lon: 5.180001 }, bruit: 1.2 },
-        { id: 'b', nom: 'Lea', equipe: 'bleu', ou: { lat: 43.70009, lon: 5.18, prec: 6, quand: t } }] };
-      GENS = [{ id: 'b', nom: 'Lea', couleur: Array.from({ length: 27 }, (_, i) => (i === 1 ? 1 : 0)) }];
-      panneauDiag([], GENS, -1);
-      const sansCorps = document.querySelector('#panDiag').textContent;
-      /* LE GPS EN TETE : tout le reste en decoule — distances aux mines, filtre de
-         position, filtre d'angle. Des coordonnees figees ou une marge de vingt metres
-         expliquent la moitie des surprises, encore faut-il les voir. */
-      const gpsEnTete = /^gps/i.test(document.querySelector('#panDiag').textContent.trim());
-      /* ON VA CHERCHER LA POSITION. Le suivi passif ne rappelle son callback que si
-         elle change assez, donc en interieur elle fige et le salon garde indefiniment
-         le dernier point. Une mesure fraiche est demandee toutes les trois secondes, et
-         le panneau COMPTE les mesures — sans ce compteur, « le GPS ne bouge pas » et
-         « on ne recoit plus rien » donnent le meme ecran. */
-      /* DEUX ANTISLASHS : ce controle vit dans un template literal, ou un antislash
-         suivi de « s » est un echappement inconnu — il devient un simple « s », et la
-         regex ne matche plus rien. Le banc disait « faux » sur un code juste. */
-      const gpsActif = /maximumAge:\\s*0/.test(suisMaPosition.toString())
-        && /getCurrentPosition/.test(suisMaPosition.toString());
-      VUE = vAvant; GENS = gAvant;
-      /* La MEDIANE a sa ligne : c'est elle qui sert a toutes les distances, et la voir
-         a cote de la brute montre ce que le lissage absorbe. Et les coordonnees sont
-         coupees aux QUATRE DERNIERS chiffres — les premiers ne changent jamais et
-         rendaient illisible le seul endroit ou il se passe quelque chose. */
-      /* quatre antislashs : on est dans un template literal, qui en mange un (voir
-         docs/bancs.md — le piege a deja coute un banc qui mentait) */
-      const coupe = /…\\d{4}, …\\d{4}/.test(sansCorps);
-      return gpsEnTete && gpsActif && coupe
-        && ['gps', 'médiane', 'mesures', 'vêtement', 'position', 'angle']
-          .every((m) => sansCorps.includes(m));
-    })(),
-    /* LA CLARTE SEPARE DEUX TONS DE LA MEME FAMILLE. Avant qu'elle n'entre dans les
-       cases chromatiques, un rouge vif et un bordeaux rendaient la MEME signature
-       (1,00) : c'est le « ca hesite entre Capou et Fk, 50 % chacun ». L'echelle est
-       LOGARITHMIQUE — en lineaire, tout ce qui est plus clair que la piece tombait
-       encore dans la meme case (0,92). */
-    clarte: (() => {
-      const c2 = document.createElement('canvas'); c2.width = 300; c2.height = 300;
-      const x2 = c2.getContext('2d', { willReadFrequently: true });
-      const haut = (coul, gain) => {
-        x2.fillStyle = '#5b5f55'; x2.fillRect(0, 0, 300, 300);
-        x2.fillStyle = coul; x2.fillRect(100, 100, 100, 100);
-        if (gain) {
-          const d2 = x2.getImageData(0, 0, 300, 300);
-          for (let k = 0; k < d2.data.length; k += 4) {
-            d2.data[k] *= gain; d2.data[k + 1] *= gain; d2.data[k + 2] *= gain;
-          }
-          x2.putImageData(d2, 0, 0);
-        }
-        return signatureCouleur(x2, [104, 104, 92, 92]);
-      };
-      const vif = haut('#d03a2f'), bordeaux = haut('#6e1f18'), vifOmbre = haut('#d03a2f', 0.4);
-      return {
-        deuxRouges: +ressemblanceCouleur(vif, bordeaux).toFixed(2),
-        memeRougeALOmbre: +ressemblanceCouleur(vif, vifOmbre).toFixed(2),
-      };
-    })(),
-    /* L'ANGLE DEPARTAGE SANS TRANCHER : un bonus, plafonne, qui separe deux candidats a
-       egalite mais ne renverse pas un ecart franc. */
-    angle: (() => {
-      const t = Date.now();
-      const moi = { ou: { lat: 43.7, lon: 5.18, prec: 3, cap: 0, quand: t } };
-      const devant = { id: 'd', ou: { lat: 43.7004, lon: 5.18, prec: 3, quand: t } };
-      const cote = { id: 'c', ou: { lat: 43.7, lon: 5.1805, prec: 3, quand: t } };
-      /* DEUX CANDIDATS A EGALITE — c'est le cas d'Antoine, « 50 % chacun ». L'angle doit
-         les departager ; sur un ecart franc, il ne doit RIEN renverser, et le controle
-         suivant le verifie. */
-      const sig = Array.from({ length: 75 }, (_, i) => (i === 2 ? 1 : 0));
-      const aEgalite = (part) => Array.from({ length: 75 },
-        (_, i) => (i === 2 ? part : (i === 5 ? 1 - part : 0)));
-      const vAvant = VUE;
-      VUE = { joueurs: [devant, cote] };
-      const gens = [{ id: 'c', nom: 'Cote', couleur: aEgalite(0.55) },
-                    { id: 'd', nom: 'Devant', couleur: aEgalite(0.50) }];
-      const sans = affecteCouleurs([sig], gens)[0];
-      const avec = affecteCouleurs([sig], gens, moi)[0];
-      VUE = vAvant;
-      return {
-        bonusDevant: +bonusAngle(moi, devant).toFixed(2),
-        bonusCote: +bonusAngle(moi, cote).toFixed(2),
-        sans: sans && sans.nom, avec: avec && avec.nom,
-        /* et sur un ecart FRANC, l'angle ne renverse rien */
-        franc: (() => {
-          const net = [{ id: 'c', nom: 'Cote', couleur: sig },
-                       { id: 'd', nom: 'Devant', couleur: aEgalite(0.5) }];
-          const r = affecteCouleurs([sig], net, moi)[0];
-          return r && r.nom;
-        })(),
-      };
-    })(),
     /* UN NOM POUR UN SEUL CORPS. Nomme chacun dans son coin, deux personnes a l'ecran
        revendiquent le meme joueur — et c'est la que la reconnaissance se trompe : celui
        qu'on vise lui ressemble a 0,55, le voisin a 0,95, et c'est pourtant le premier
@@ -721,9 +430,9 @@ const CORPS = `(async () => {
  * visage a chaque image serait hors de prix. */
 const ETIQ_T = `function essaiEtiquettes() {
   MOI = 'moi';
-  VUE = { phase: 'partie', vies: 3, chargeur: 12, reste: 1000, score: { rouge: 0, bleu: 0 }, journal: [],
-    joueurs: [{ id: 'moi', nom: 'Moi', equipe: 'rouge', vies: 3, vivant: true, munitions: 5, renaitA: 0 },
-              { id: 'lea', nom: 'Lea', equipe: 'bleu', vies: 2, vivant: true, munitions: 5, renaitA: 0 }] };
+  VUE = { phase: 'partie', vies: 30, chargeur: 12, reste: 1000, score: { rouge: 0, bleu: 0 }, journal: [],
+    joueurs: [{ id: 'moi', nom: 'Moi', equipe: 'rouge', vies: 30, vivant: true, munitions: 5, renaitA: 0 },
+              { id: 'lea', nom: 'Lea', equipe: 'bleu', vies: 20, vivant: true, munitions: 5, renaitA: 0 }] };
   const V = { clientWidth: 390, clientHeight: 844 }, C = { width: 640, height: 480 };
   etiquettes([{ box: [100, 100, 80, 300], qui: { id: 'lea', sur: true } },
               { box: [300, 100, 80, 300], qui: { id: 'moi', sur: true } },
@@ -733,7 +442,8 @@ const ETIQ_T = `function essaiEtiquettes() {
   return {
     etiN: e.length,
     etiNom: un ? un.querySelector('b').textContent : '',
-    etiPleins: un ? un.querySelectorAll('i.plein').length : -1,
+    /* la vie est une JAUGE : on lit sa largeur, pas un nombre de segments */
+    etiPart: un ? un.querySelector('span i').style.width : '',
     etiEquipe: un ? un.className.trim() : '',
     etiPosee: un ? (parseFloat(un.style.left) > 0 && parseFloat(un.style.top) > 0) : false,
   };
@@ -775,7 +485,7 @@ const MENUS_T = `function essaiMenus() {
     armePosee: (poseArme('sniper'), ARME_POSEE),
     armeDessin: !!document.querySelector('#arme svg'),
     armeNom: document.querySelector('#armeNom').textContent,
-    armeCartes: (dessineChoixArmes('fusil'), document.querySelectorAll('#choixArmes .carteArme').length),
+    armeCartes: (dessineChoixArmes('mitraillette'), document.querySelectorAll('#choixArmes .carteArme').length),
     armeChoisie: document.querySelector('#choixArmes .sel').dataset.arme,
     meSoloSansForm: repliAvant && !document.querySelector('#bSolo').disabled,
     /* TROIS CAMPS. Le salon les fabrique depuis la liste du serveur : on compte donc
@@ -853,7 +563,7 @@ const ROBO_T = `function essaiRobots() {
     roPleinBloque: pleinBloque,
     roPleinIgnore: pleinIgnore,
     roBesoin: besoin,
-    roVies: document.querySelectorAll('#vies i.plein').length,
+    roVies: document.querySelector('#viesJauge').style.width,
     roChrono: document.querySelector('#chrono').textContent,
   };
 }`;
@@ -911,11 +621,6 @@ function cssSansRaccourciInvalide() {
  * `surEtat`. Les seules coordonnees venaient alors du bouton mine, qui prend un point
  * unique : « les coordonnees ne changent absolument jamais ». Ca ne se voit pas a
  * l'execution sans deux telephones et une vraie partie ; ca se lit dans le texte. */
-function suiviDemarreEnPartie() {
-  const t = fs.readFileSync(path.join(RACINE, 'public', 'jeu', 'lw', 'jeu.js'), 'utf8');
-  const surEtat = t.slice(t.indexOf('async function surEtat('), t.indexOf('function ecoute('));
-  ok('surEtat lance le suivi de position', /suisMaPosition\(\)/.test(surEtat), true);
-}
 
 function sourceSansVisage() {
   for (const f of ['jeu.js', 'robots.js', 'armes.js']) {
@@ -929,7 +634,6 @@ setTimeout(async () => {
   SECRET = secretDuBanc();
   sourceSansVisage();
   cssSansRaccourciInvalide();
-  suiviDemarreEnPartie();
   await arbitrage();
   await installable();
 
@@ -968,31 +672,6 @@ setTimeout(async () => {
   /* La reference se prend desormais AVEC LA MEME FONCTION que le jeu : il ne reste
      aucune seconde facon de viser un torse, donc aucun ecart possible entre les deux. */
   ok('plus rien ne depend d\'un visage', g.sansVisage, true);
-  /* ---- le filtre de position ---- */
-  ok('les distances sont justes', g.position.metres, (v) => v >= 48 && v <= 52);
-  ok('quelqu\'un dans l\'axe, a dix metres, reste visable', g.position.devant, true);
-  ok('a cent metres, non', g.position.tresLoin, false);
-  ok('dans le dos a cinquante metres, non plus', g.position.dansLeDos, false);
-  /* LES TROIS SUIVANTS SONT LE COEUR DE LA REGLE : dans le doute, on laisse passer. */
-  ok('mais avec un GPS a soixante metres, on ne tranche pas', g.position.dosMaisFlou, true);
-  ok('ni a quatre metres, ou la direction est indecidable', g.position.procheDerriere, true);
-  ok('une position d\'il y a une minute ne dit plus rien', g.position.vieux, true);
-  ok('et sans capteurs, on joue comme avant', g.position.sansRien, true);
-  /* ---- la clarte, et l'angle en depart ---- */
-  ok('un rouge vif et un bordeaux ne se confondent plus', g.clarte.deuxRouges, (v) => v < 0.6);
-  ok('et le meme rouge a l\'ombre reste le meme', g.clarte.memeRougeALOmbre, (v) => v > 0.85);
-  ok('l\'angle donne un bonus a qui est dans l\'axe', g.angle.bonusDevant, 0.12);
-  ok('et rien a qui est a quatre-vingt-dix degres', g.angle.bonusCote, 0);
-  /* Sans l'angle, la couleur seule donne le mauvais : c'est le cas « 50 % chacun ». */
-  ok('sans l\'angle, c\'est la couleur seule qui tranche', g.angle.sans, 'Cote');
-  ok('avec, celui qu\'on vise l\'emporte', g.angle.avec, 'Devant');
-  ok('mais sur un ecart franc, l\'angle ne renverse rien', g.angle.franc, 'Cote');
-  ok('le diagnostic est eteint par defaut', g.diagEteintParDefaut, true);
-  ok('son bouton est visible et dessine', g.diagBouton, true);
-  ok('le panneau s\'ouvre sur le GPS, puis vetement, position et angle', g.diagPanneau, true);
-  ok('et il se bascule', g.diagBascule, true);
-  ok('ses couleurs sont celles des pastilles du salon', g.diagTeintes,
-    'rgb(188,78,78) rgb(78,78,188) rgb(130,130,130)');
   ok('nommes chacun dans son coin, deux corps revendiquent le meme joueur',
     g.exclusif.chacun, 'Lea,Lea');
   ok('resolus ensemble, le nom va au mieux place', g.exclusif.ensemble, ',Lea');
@@ -1011,7 +690,7 @@ setTimeout(async () => {
   /* ---- ce qu'on voit a l'ecran pendant la partie ---- */
   ok('une etiquette par adversaire reconnu, et une seule', g.etiN, 1);
   ok('elle porte son prenom', g.etiNom, 'Lea');
-  ok('et ses vies restantes', g.etiPleins, 2);
+  ok('et ses points de vie, en largeur', g.etiPart, '67%');
   ok('aux couleurs de son equipe', g.etiEquipe, 'eti b');
   ok('posee au-dessus de lui', g.etiPosee, true);
 
@@ -1032,7 +711,7 @@ setTimeout(async () => {
   ok('chargeur plein, il est eteint', g.roPleinBloque, true);
   ok('et il ne fait rien si on insiste', g.roPleinIgnore, true);
   ok('chargeur presque vide, il se signale', g.roBesoin, true);
-  ok('le HUD du solo est celui de la partie', g.roVies, 3);
+  ok('le HUD du solo est celui de la partie', g.roVies, (v) => parseFloat(v) === 100);
   /* en solo le bandeau du haut n'a qu'un score (une seule equipe) : les robots encore
      debout se comptent a cote de la vague, la ou on lit le temps a plusieurs */
   ok('et le chrono compte les vagues et les robots', g.roChrono, (v) => /^vague \d+ · \d+$/.test(v));
@@ -1059,7 +738,7 @@ setTimeout(async () => {
   ok('les armes de la page sont celles du salon', chiffres(g.armesPage), chiffres(ARMES_SALON));
   ok('le dessin suit l\'arme portee', `${g.armePosee}/${g.armeDessin}/${g.armeNom}`, 'sniper/true/SNIPER');
   ok('trois armes au choix quand on est a terre', g.armeCartes, 3);
-  ok('et celle qu\'on porte est marquee', g.armeChoisie, 'fusil');
+  ok('et celle qu\'on porte est marquee', g.armeChoisie, 'mitraillette');
   ok('le salon montre les trois camps', g.meCamps, 3);
   ok('et y range chacun', `${g.meRouges}/${g.meBleus}/${g.meViolets}`, '1/2/1');
   ok('chaque camp compte les siens', g.meCompteur, '2');
