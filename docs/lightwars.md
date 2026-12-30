@@ -1086,3 +1086,21 @@ En dernier recours, le **second tap rapproche** (moins de 350 ms) est annule. Ja
 premier, et jamais le tir : les boutons du jeu repondent a `pointerdown`, qui est deja
 passe quand `touchend` arrive. Le pincement a deux doigts, lui, reste disponible — zoomer
 pour lire est legitime, zoomer parce qu'on a tire deux fois ne l'est pas.
+
+## Le doigt reste posé, ça tire (30 decembre 2026)
+
+Un appui = un coup rendait la **mitraillette** injouable : deux coups par seconde a la
+main, pendant six minutes de partie. Le bouton FEU relance donc tant que le doigt est la.
+
+- **au rythme de l'arme**, jamais plus vite : tirer au-dela de la cadence ne ferait que
+  collectionner des refus du salon, qui arbitre — et qui a raison de le faire. Trente
+  millisecondes de marge en plus, sinon un coup sur deux tombe pile sur la limite et se
+  fait refuser.
+- **le delai est relu a CHAQUE coup** : on renait parfois avec une autre arme, et la
+  rafale ne doit pas garder l'ancien rythme.
+- **le relachement s'ecoute sur la FENETRE**, pas sur le bouton : un doigt qui glisse
+  hors du bouton ne declenche pas `pointerup` dessus, et la rafale ne s'arreterait
+  jamais. `blur` l'arrete aussi — basculer d'application ne doit pas laisser l'arme
+  bloquee en position ouverte.
+- **la barre d'espace** se maintient de la meme facon (`keydown` sans `repeat`, `keyup`
+  pour arreter).

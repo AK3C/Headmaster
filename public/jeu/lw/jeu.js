@@ -1160,7 +1160,46 @@ $('#bRejouer').onclick = async () => {
 };
 
 /* le tir : `pointerdown` et pas `click` — un jeu ne se joue pas au relachement */
-$('#feu').addEventListener('pointerdown', (e) => { e.preventDefault(); tire(); });
+/* ================================== LE DOIGT RESTE POSE, CA TIRE ===
+ * Un appui = un coup rendait la mitraillette injouable : deux coups par seconde a la
+ * main, pendant six minutes. On relance donc tant que le doigt est la — au RYTHME DE
+ * L'ARME, pas plus vite : tirer plus souvent que la cadence ne ferait que collectionner
+ * des refus du salon (c'est lui qui arbitre, et il a raison de le faire).
+ * Le delai est relu a CHAQUE coup : on peut renaitre avec une autre arme sans que la
+ * rafale en cours garde l'ancien rythme.
+ */
+let tirMaintenu = false, tirMinuteur = null;
+
+function cadenceArme() {
+  if (typeof ROBO !== 'undefined' && ROBO.on) return (roboArmeStats() || {}).cadence || 400;
+  const moi = VUE?.joueurs.find((j) => j.id === MOI);
+  const A = VUE?.armes && VUE.armes[moi?.arme];
+  return (A && A.cadence) || 400;
+}
+
+function commenceTir() {
+  if (tirMaintenu) return;
+  tirMaintenu = true;
+  const coup = () => {
+    if (!tirMaintenu) return;
+    tire();
+    /* trente millisecondes de marge : sans elles, le coup suivant arrive pile sur la
+       limite du salon et se fait refuser une fois sur deux, au rythme pres */
+    tirMinuteur = setTimeout(coup, cadenceArme() + 30);
+  };
+  coup();
+}
+
+function arreteTir() {
+  tirMaintenu = false;
+  if (tirMinuteur) { clearTimeout(tirMinuteur); tirMinuteur = null; }
+}
+
+$('#feu').addEventListener('pointerdown', (e) => { e.preventDefault(); commenceTir(); });
+/* On ecoute le relachement sur la FENETRE : un doigt qui glisse hors du bouton ne
+   declenche pas `pointerup` dessus, et la rafale ne s'arreterait jamais. */
+for (const ev of ['pointerup', 'pointercancel']) window.addEventListener(ev, arreteTir);
+window.addEventListener('blur', arreteTir);
 $('#recharger').addEventListener('pointerdown', (e) => { e.preventDefault(); recharge(); });
 $('#viser').addEventListener('pointerdown', (e) => { e.preventDefault(); vise(); });
 /* UN BOUTON, PAS UN GESTE SECRET. Le diagnostic etait cache derriere un appui long sur
@@ -1227,8 +1266,9 @@ async function recharge() {
   if (!moi || !moi.vivant || moi.rechargeA || moi.munitions >= VUE.chargeur) return;
   try { await envoie('recharge'); } catch { /* le salon dira non, ce n'est pas grave */ }
 }
+document.addEventListener('keyup', (e) => { if (e.code === 'Space') arreteTir(); });
 document.addEventListener('keydown', (e) => {
-  if (e.code === 'Space') { e.preventDefault(); tire(); }
+  if (e.code === 'Space') { e.preventDefault(); if (!e.repeat) commenceTir(); }
   if (e.code === 'KeyR') { e.preventDefault(); recharge(); }
   if (e.code === 'KeyV') { e.preventDefault(); vise(); }
   if (e.code === 'KeyD') { e.preventDefault(); basculeDiag(); }
