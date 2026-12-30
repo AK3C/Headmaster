@@ -1234,6 +1234,22 @@ document.addEventListener('keydown', (e) => {
   if (e.code === 'KeyD') { e.preventDefault(); basculeDiag(); }
 });
 
+/* DERNIER RECOURS CONTRE LE ZOOM. `touch-action: manipulation` suffit presque partout,
+   mais Safari iOS garde son double-tap dans certains cas (et ignore `user-scalable=no`
+   depuis iOS 10). On annule donc le SECOND tap rapproche — jamais le premier, et jamais
+   le tir : les boutons du jeu repondent a `pointerdown`, qui est deja passe. */
+{
+  let dernierTap = 0;
+  document.addEventListener('touchend', (e) => {
+    const t = Date.now();
+    if (t - dernierTap < 350) e.preventDefault();
+    dernierTap = t;
+  }, { passive: false });
+  /* iOS Safari : le pincement declenche `gesturestart`, qu'on laisse vivre (zoomer a
+     deux doigts reste utile pour lire), mais pas le double-tap sur un bouton. */
+  document.addEventListener('dblclick', (e) => e.preventDefault(), { passive: false });
+}
+
 /* ========================================================================= demarrage === */
 /* L'INSTALLATION SUR L'ECRAN D'ACCUEIL demande deux choses : un manifeste (il est dans
    la page) et un service worker qui repond. Il garde aussi les 18 Mo de modeles d'une

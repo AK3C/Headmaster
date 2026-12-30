@@ -610,6 +610,17 @@ function dansLaPage(url, exprs, attente) {
  * le navigateur jette alors la declaration ENTIERE — poids, taille, interligne compris.
  * Vingt-six regles de la page etaient dans ce cas ; ca ne s'est vu que le jour ou l'une
  * d'elles demandait 64 px (le compte a rebours d'une mine, affiche en 16). */
+/* LE DOUBLE-TAP NE DOIT PAS ZOOMER. On tape vite sur le bouton de tir — a la
+ * mitraillette, deux fois par seconde — et chaque rafale grossissait la page. Safari iOS
+ * IGNORE `user-scalable=no` depuis iOS 10 : c'est `touch-action: manipulation` qui fait
+ * le travail, et il doit s'appliquer PARTOUT, pas aux seuls boutons. */
+function sansDoubleTapZoom() {
+  const t = fs.readFileSync(path.join(RACINE, 'public', 'jeu', 'lw', 'jeu.html'), 'utf8');
+  ok('touch-action: manipulation est pose sur tout', /\*\s*\{[^}]*touch-action:\s*manipulation/.test(t), true);
+  const j = fs.readFileSync(path.join(RACINE, 'public', 'jeu', 'lw', 'jeu.js'), 'utf8');
+  ok('et le second tap rapproche est annule', /touchend[\s\S]{0,200}preventDefault/.test(j), true);
+}
+
 function cssSansRaccourciInvalide() {
   const t = fs.readFileSync(path.join(RACINE, 'public', 'jeu', 'lw', 'jeu.html'), 'utf8');
   const mauvaises = (t.match(/font:[^;{}]*inherit\s*;/g) || []).length;
@@ -634,6 +645,7 @@ setTimeout(async () => {
   SECRET = secretDuBanc();
   sourceSansVisage();
   cssSansRaccourciInvalide();
+  sansDoubleTapZoom();
   await arbitrage();
   await installable();
 

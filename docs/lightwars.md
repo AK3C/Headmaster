@@ -1069,3 +1069,20 @@ sur **trente points de vie** :
 - **l'arme se choisit AUSSI au salon**, par un bouton qui porte celle qu'on porte et
   ouvre les trois. A terre, il est trop tard pour decouvrir qu'on n'aime pas le sniper —
   et le salon est le seul moment calme du jeu.
+
+
+## Le double-tap ne zoome plus (30 decembre 2026)
+
+On tape vite sur le bouton de tir — deux fois par seconde a la mitraillette — et chaque
+rafale faisait grossir la page.
+
+**`user-scalable=no` ne sert a rien** : Safari iOS l'ignore depuis iOS 10, par souci
+d'accessibilite. Ce qui fonctionne, c'est **`touch-action: manipulation`**, pose sur
+**tout** (`*`) et pas seulement sur les boutons : il retire le double-tap qui zoome, garde
+le defilement et le pincement, et supprime au passage le delai de 300 ms que les
+navigateurs s'imposaient pour attendre ce double-tap.
+
+En dernier recours, le **second tap rapproche** (moins de 350 ms) est annule. Jamais le
+premier, et jamais le tir : les boutons du jeu repondent a `pointerdown`, qui est deja
+passe quand `touchend` arrive. Le pincement a deux doigts, lui, reste disponible — zoomer
+pour lire est legitime, zoomer parce qu'on a tire deux fois ne l'est pas.
