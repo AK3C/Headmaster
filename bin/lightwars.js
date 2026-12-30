@@ -234,18 +234,24 @@ const equipeDe = (j) => (j && j.equipe) || 'rouge';
  * pastille grise quand on porte un pull rouge veut dire qu'on a photographie le mur.
  * On rend la case dominante de l'histogramme, retraduite en couleur affichable. */
 function teinteDe(couleur) {
-  if (!Array.isArray(couleur) || couleur.length !== 27) return null;
+  /* LE DECOUPAGE EST CELUI DE LA PAGE, et il a change : 12 teintes x 2 saturations x 3
+   * clartes, puis 3 gris. Le salon n'en fabrique qu'une pastille, mais s'il reste sur
+   * l'ancien compte il n'en fabrique plus AUCUNE — et le vestiaire perd le seul endroit
+   * ou l'on verifie son propre scan. */
+  const TEINTES = 12, SATS = 2, CLARTES = 3, GRIS = 3;
+  const CHROMA = TEINTES * SATS * CLARTES;
+  if (!Array.isArray(couleur) || couleur.length !== CHROMA + GRIS) return null;
   let haut = 0, iHaut = 0;
   for (let i = 0; i < couleur.length; i++) if (couleur[i] > haut) { haut = couleur[i]; iHaut = i; }
-  if (iHaut >= 24) {                       /* les trois dernieres cases sont les gris */
-    const v = [40, 130, 225][iHaut - 24];
+  if (iHaut >= CHROMA) {
+    const v = [40, 130, 225][iHaut - CHROMA];
     return `rgb(${v},${v},${v})`;
   }
-  const t = Math.floor(iHaut / 2) / 12;    /* 12 teintes x 2 saturations */
-  const sat = iHaut % 2 ? 0.85 : 0.45;
-  /* teinte -> RGB, par la formule HSL. L'amplitude vaut `sat x min(l, 1-l)`, pas `sat`
-     tout court : la premiere version rendait des composantes au-dela de 255. */
-  const l = 0.55, amp = sat * Math.min(l, 1 - l);
+  const clair = iHaut % CLARTES;
+  const j = Math.floor(iHaut / CLARTES);
+  const t = Math.floor(j / SATS) / TEINTES;
+  const sat = (j % SATS) ? 0.85 : 0.45;
+  const l = [0.3, 0.52, 0.74][clair], amp = sat * Math.min(l, 1 - l);
   const k = (n) => {
     const a = (n + t * 12) % 12;
     const v = l - amp * Math.max(-1, Math.min(a - 3, 9 - a, 1));

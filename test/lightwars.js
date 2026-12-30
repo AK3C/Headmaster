@@ -71,7 +71,10 @@ async function arbitrage() {
   /* UNE SIGNATURE DE COULEUR, pas un descripteur de visage : depuis le 24 decembre le
      vetement est le SEUL identifiant — un visage est cache par le telephone qu'on tient
      devant soi pour viser. */
-  const teinte = Array.from({ length: 27 }, (_, i) => (i === 3 ? 1 : 0));
+  /* 12 teintes x 2 saturations x 3 clartes, plus 3 gris : la CLARTE est entree dans les
+     cases chromatiques le 30 decembre, un rouge vif et un bordeaux rendant jusque-la la
+     meme signature. */
+  const teinte = Array.from({ length: 75 }, (_, i) => (i === 3 ? 1 : 0));
   const a = await poste('entre', { nom: 'BancA', equipe: 'rouge' });
   const b = await poste('entre', { nom: 'BancB', equipe: 'bleu' });
   const c = await poste('entre', { nom: 'BancC', equipe: 'rouge' });
@@ -103,13 +106,13 @@ async function arbitrage() {
      reperer un scan rate — une pastille grise quand on porte un pull rouge veut dire
      qu'on a photographie le mur, et en jeu plus personne ne nous touche sans qu'on
      sache pourquoi. */
-  const caseRouge = Array.from({ length: 27 }, (_, i) => (i === 1 ? 1 : 0));
-  const caseGrise = Array.from({ length: 27 }, (_, i) => (i === 25 ? 1 : 0));
+  const caseRouge = Array.from({ length: 75 }, (_, i) => (i === 1 ? 1 : 0));
+  const caseGrise = Array.from({ length: 75 }, (_, i) => (i === 73 ? 1 : 0));
   const teint = await poste('entre', { nom: 'Teinte', equipe: 'rouge' });
   await poste('visage', { id: teint.id, couleur: caseRouge });
   const vuRouge = await premierEtat('');
   const jr = (vuRouge.joueurs || []).find((j) => j.id === teint.id);
-  ok('une couleur franche donne une pastille franche', jr && jr.teinte, 'rgb(238,43,43)');
+  ok('une couleur franche donne une pastille franche', jr && jr.teinte, 'rgb(188,78,78)');
   await poste('visage', { id: teint.id, couleur: caseGrise });
   const vuGris = await premierEtat('');
   const jg = (vuGris.joueurs || []).find((j) => j.id === teint.id);
@@ -416,8 +419,8 @@ const COULEUR_T = `function essaiCouleurs() {
       /* Les anciens pseudos portent le MEME t-shirt, et la prise d'alors colle meme un
          peu mieux a ce qu'on voit : sans le filtre des presents, c'est un joueur PARTI
          qui serait designe — et le tir ne toucherait personne. */
-      const vu = Array.from({ length: 27 }, (_, i) => (i === 1 ? 1 : 0));
-      const presque = Array.from({ length: 27 }, (_, i) => (i === 1 ? 0.9 : (i === 2 ? 0.1 : 0)));
+      const vu = Array.from({ length: 75 }, (_, i) => (i === 1 ? 1 : 0));
+      const presque = Array.from({ length: 75 }, (_, i) => (i === 1 ? 0.9 : (i === 2 ? 0.1 : 0)));
       const avant = GENS, vAvant = VUE;
       GENS = [{ id: 'vieux1', nom: 'A2a', couleur: vu },
               { id: 'ici', nom: 'Antoine', couleur: presque }];
@@ -457,7 +460,9 @@ const COULEUR_T = `function essaiCouleurs() {
     diagBascule: (() => { basculeDiag(); const on = DIAG; basculeDiag(); return on && !DIAG; })(),
     /* la traduction case -> couleur doit etre la MEME que celle des pastilles du salon,
        sans quoi le diagnostic montrerait autre chose que ce que le vestiaire affiche */
-    diagTeintes: [teinteLue(1), teinteLue(17), teinteLue(25)].join(' '),
+    /* 12 teintes x 2 saturations x 3 clartes, puis 3 gris : case 1 = rouge moyen,
+       49 = bleu moyen, 73 = gris moyen. */
+    diagTeintes: [teinteLue(1), teinteLue(49), teinteLue(73)].join(' '),
     /* LE BOUTON EST VISIBLE ET DESSINE. Il a d'abord ete un appui long sur les
        munitions — introuvable — puis un caractere « ⓘ » que bien des polices n'ont
        pas : un carre vide ne se tape pas. */
@@ -480,15 +485,74 @@ const COULEUR_T = `function essaiCouleurs() {
       VUE = vAvant; GENS = gAvant;
       return ['vêtement', 'position', 'angle'].every((m) => sansCorps.includes(m));
     })(),
+    /* LA CLARTE SEPARE DEUX TONS DE LA MEME FAMILLE. Avant qu'elle n'entre dans les
+       cases chromatiques, un rouge vif et un bordeaux rendaient la MEME signature
+       (1,00) : c'est le « ca hesite entre Capou et Fk, 50 % chacun ». L'echelle est
+       LOGARITHMIQUE — en lineaire, tout ce qui est plus clair que la piece tombait
+       encore dans la meme case (0,92). */
+    clarte: (() => {
+      const c2 = document.createElement('canvas'); c2.width = 300; c2.height = 300;
+      const x2 = c2.getContext('2d', { willReadFrequently: true });
+      const haut = (coul, gain) => {
+        x2.fillStyle = '#5b5f55'; x2.fillRect(0, 0, 300, 300);
+        x2.fillStyle = coul; x2.fillRect(100, 100, 100, 100);
+        if (gain) {
+          const d2 = x2.getImageData(0, 0, 300, 300);
+          for (let k = 0; k < d2.data.length; k += 4) {
+            d2.data[k] *= gain; d2.data[k + 1] *= gain; d2.data[k + 2] *= gain;
+          }
+          x2.putImageData(d2, 0, 0);
+        }
+        return signatureCouleur(x2, [104, 104, 92, 92]);
+      };
+      const vif = haut('#d03a2f'), bordeaux = haut('#6e1f18'), vifOmbre = haut('#d03a2f', 0.4);
+      return {
+        deuxRouges: +ressemblanceCouleur(vif, bordeaux).toFixed(2),
+        memeRougeALOmbre: +ressemblanceCouleur(vif, vifOmbre).toFixed(2),
+      };
+    })(),
+    /* L'ANGLE DEPARTAGE SANS TRANCHER : un bonus, plafonne, qui separe deux candidats a
+       egalite mais ne renverse pas un ecart franc. */
+    angle: (() => {
+      const t = Date.now();
+      const moi = { ou: { lat: 43.7, lon: 5.18, prec: 3, cap: 0, quand: t } };
+      const devant = { id: 'd', ou: { lat: 43.7004, lon: 5.18, prec: 3, quand: t } };
+      const cote = { id: 'c', ou: { lat: 43.7, lon: 5.1805, prec: 3, quand: t } };
+      /* DEUX CANDIDATS A EGALITE — c'est le cas d'Antoine, « 50 % chacun ». L'angle doit
+         les departager ; sur un ecart franc, il ne doit RIEN renverser, et le controle
+         suivant le verifie. */
+      const sig = Array.from({ length: 75 }, (_, i) => (i === 2 ? 1 : 0));
+      const aEgalite = (part) => Array.from({ length: 75 },
+        (_, i) => (i === 2 ? part : (i === 5 ? 1 - part : 0)));
+      const vAvant = VUE;
+      VUE = { joueurs: [devant, cote] };
+      const gens = [{ id: 'c', nom: 'Cote', couleur: aEgalite(0.55) },
+                    { id: 'd', nom: 'Devant', couleur: aEgalite(0.50) }];
+      const sans = affecteCouleurs([sig], gens)[0];
+      const avec = affecteCouleurs([sig], gens, moi)[0];
+      VUE = vAvant;
+      return {
+        bonusDevant: +bonusAngle(moi, devant).toFixed(2),
+        bonusCote: +bonusAngle(moi, cote).toFixed(2),
+        sans: sans && sans.nom, avec: avec && avec.nom,
+        /* et sur un ecart FRANC, l'angle ne renverse rien */
+        franc: (() => {
+          const net = [{ id: 'c', nom: 'Cote', couleur: sig },
+                       { id: 'd', nom: 'Devant', couleur: aEgalite(0.5) }];
+          const r = affecteCouleurs([sig], net, moi)[0];
+          return r && r.nom;
+        })(),
+      };
+    })(),
     /* UN NOM POUR UN SEUL CORPS. Nomme chacun dans son coin, deux personnes a l'ecran
        revendiquent le meme joueur — et c'est la que la reconnaissance se trompe : celui
        qu'on vise lui ressemble a 0,55, le voisin a 0,95, et c'est pourtant le premier
        qui recoit le nom. Resolus ENSEMBLE, le nom va au mieux place et l'autre prend ce
        qui lui reste. */
     exclusif: (() => {
-      const rouge = Array.from({ length: 27 }, (_, i) => (i === 1 ? 1 : 0));
-      const presque = Array.from({ length: 27 }, (_, i) => (i === 1 ? 0.6 : (i === 2 ? 0.4 : 0)));
-      const bleu = Array.from({ length: 27 }, (_, i) => (i === 17 ? 1 : 0));
+      const rouge = Array.from({ length: 75 }, (_, i) => (i === 1 ? 1 : 0));
+      const presque = Array.from({ length: 75 }, (_, i) => (i === 1 ? 0.6 : (i === 2 ? 0.4 : 0)));
+      const bleu = Array.from({ length: 75 }, (_, i) => (i === 50 ? 1 : 0));
       const gens = [{ id: 'lea', nom: 'Lea', couleur: rouge }, { id: 'tom', nom: 'Tom', couleur: bleu }];
       const avant = GENS, vAvant = VUE;
       GENS = gens; VUE = { joueurs: gens.map((g) => ({ id: g.id })) };
@@ -756,7 +820,7 @@ setTimeout(async () => {
   ok('et l\'etape suit l\'ecran', g.etapeApres, 'salon');
 
   /* ---- la couleur du vetement : ce qui nomme un dos ---- */
-  ok('la signature a 27 cases et somme a 1', `${g.taille}/${g.somme}`, '27/1');
+  ok('la signature a 75 cases et somme a 1', `${g.taille}/${g.somme}`, '75/1');
   ok('deux fois la meme couleur se ressemblent', g.memeCouleur, 1);
   ok('bleu et rouge ne se ressemblent pas', g.bleuRouge, (v) => v < 0.1);
   ok('le noir et le gris se distinguent', g.noirGris, (v) => v < 0.25);
@@ -781,12 +845,21 @@ setTimeout(async () => {
   ok('ni a quatre metres, ou la direction est indecidable', g.position.procheDerriere, true);
   ok('une position d\'il y a une minute ne dit plus rien', g.position.vieux, true);
   ok('et sans capteurs, on joue comme avant', g.position.sansRien, true);
+  /* ---- la clarte, et l'angle en depart ---- */
+  ok('un rouge vif et un bordeaux ne se confondent plus', g.clarte.deuxRouges, (v) => v < 0.6);
+  ok('et le meme rouge a l\'ombre reste le meme', g.clarte.memeRougeALOmbre, (v) => v > 0.85);
+  ok('l\'angle donne un bonus a qui est dans l\'axe', g.angle.bonusDevant, 0.12);
+  ok('et rien a qui est a quatre-vingt-dix degres', g.angle.bonusCote, 0);
+  /* Sans l'angle, la couleur seule donne le mauvais : c'est le cas « 50 % chacun ». */
+  ok('sans l\'angle, c\'est la couleur seule qui tranche', g.angle.sans, 'Cote');
+  ok('avec, celui qu\'on vise l\'emporte', g.angle.avec, 'Devant');
+  ok('mais sur un ecart franc, l\'angle ne renverse rien', g.angle.franc, 'Cote');
   ok('le diagnostic est eteint par defaut', g.diagEteintParDefaut, true);
   ok('son bouton est visible et dessine', g.diagBouton, true);
   ok('le panneau dit vetement, position et angle', g.diagPanneau, true);
   ok('et il se bascule', g.diagBascule, true);
   ok('ses couleurs sont celles des pastilles du salon', g.diagTeintes,
-    'rgb(238,43,43) rgb(43,43,238) rgb(130,130,130)');
+    'rgb(188,78,78) rgb(78,78,188) rgb(130,130,130)');
   ok('nommes chacun dans son coin, deux corps revendiquent le meme joueur',
     g.exclusif.chacun, 'Lea,Lea');
   ok('resolus ensemble, le nom va au mieux place', g.exclusif.ensemble, ',Lea');

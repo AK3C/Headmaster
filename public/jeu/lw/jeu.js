@@ -240,8 +240,15 @@ const coupe = (flux) => { if (flux) flux.getTracks().forEach((t) => t.stop()); }
  * coutent une fraction de milliseconde, la ou tout reseau couterait plus que la
  * detection elle-meme.
  */
-const TEINTES = 12, SATS = 2, GRIS = 3;
-const COUL_N = TEINTES * SATS + GRIS;
+/* LA CLARTE COMPTE AUSSI POUR LES COULEURS, et pas seulement pour les gris. Mesure du
+   30 decembre : un rouge vif et un bordeaux rendaient la MEME signature — 1,00 — parce
+   que seule leur teinte etait retenue. C'est le cas qu'Antoine decrit (« ca hesite entre
+   Capou et Fk, 50 % chacun ») : deux t-shirts de meme famille, l'un clair l'autre
+   sombre, etaient litteralement indistinguables.
+   Elle reste RELATIVE A LA SCENE, comme pour les gris : un pull sombre reste sombre a
+   l'ombre comme au soleil, puisque toute la piece s'assombrit avec lui. */
+const TEINTES = 12, SATS = 2, CLARTES = 3, GRIS = 3;
+const COUL_N = TEINTES * SATS * CLARTES + GRIS;
 
 /* ============================== LA LUMIERE DE LA PIECE, MESUREE A PART ===
  * Un pull rouge au soleil et le meme pull a l'ombre ne rendent pas les memes nombres :
@@ -341,19 +348,31 @@ function signatureCouleur(ctx, rect, ref) {
       const clair = max / moyClair;
       const pos = Math.max(0, Math.min(GRIS - 1.001, (clair - 0.4) / 0.6));
       const bas = Math.floor(pos), part = pos - bas;
-      bac[TEINTES * SATS + bas] += (1 - chroma) * (1 - part);
-      bac[TEINTES * SATS + Math.min(GRIS - 1, bas + 1)] += (1 - chroma) * part;
+      bac[TEINTES * SATS * CLARTES + bas] += (1 - chroma) * (1 - part);
+      bac[TEINTES * SATS * CLARTES + Math.min(GRIS - 1, bas + 1)] += (1 - chroma) * part;
     }
     if (chroma > 0) {
       /* ON ETALE SUR LES CASES VOISINES. Deux photos de la meme chemise tombent souvent
          de part et d'autre d'une frontiere de case ; sans cet etalement, deux couleurs a
-         un degre l'une de l'autre ne se ressemblent pas du tout. */
+         un degre l'une de l'autre ne se ressemblent pas du tout. La clarte s'etale de
+         meme, et pour la meme raison : une frontiere nette fabriquerait le probleme
+         qu'on vient de corriger ailleurs. */
       const it = Math.min(TEINTES - 1, Math.floor(t * TEINTES));
       const is = sat < 0.55 ? 0 : 1;
+      /* L'ECHELLE EST LOGARITHMIQUE, et ce n'est pas un raffinement : en lineaire, tout
+         ce qui est plus lumineux que la piece tombait dans la meme case, et un rouge vif
+         restait a 0,92 d'un bordeaux. En doublements de luminosite — moitie moins,
+         autant, deux fois plus — les deux se separent enfin. Une division par deux de
+         TOUTE la scene ne change rien au rapport, donc l'ombre reste sans effet. */
+      const pos = Math.max(0, Math.min(CLARTES - 1.001,
+        Math.log2(Math.max(0.05, max / moyClair)) + 1));
+      const bas = Math.floor(pos), part = pos - bas;
       const g = (dt, ds, poids) => {
         const tt = (it + dt + TEINTES) % TEINTES;
         const ss = Math.max(0, Math.min(SATS - 1, is + ds));
-        bac[tt * SATS + ss] += chroma * poids;
+        const base = (tt * SATS + ss) * CLARTES;
+        bac[base + bas] += chroma * poids * (1 - part);
+        bac[base + Math.min(CLARTES - 1, bas + 1)] += chroma * poids * part;
       };
       g(0, 0, 0.6); g(-1, 0, 0.14); g(1, 0, 0.14); g(0, -1, 0.06); g(0, 1, 0.06);
     }
@@ -441,14 +460,33 @@ function visable(moi, autre, maintenant) {
  * trancherait donc pas le cas a trancher. L'exclusivite, elle, ne coute rien et porte
  * precisement sur ce cas.
  */
-function affecteCouleurs(sigs, gens) {
+/* L'ANGLE DEPARTAGE, IL NE TRANCHE PAS. Quand deux vetements se ressemblent — « ca
+ * hesite entre Capou et Fk, 50 % chacun » — la direction ou l'on vise est ce qui reste.
+ * Elle entre donc comme un BONUS, jamais comme un filtre : au mieux douze centiemes,
+ * de quoi separer deux candidats a egalite, pas de quoi renverser un ecart franc. Et
+ * elle ne compte que si la position est plus fine que la distance en jeu — sinon elle
+ * vaut zero pour tout le monde, ce qui ne change rien. */
+function bonusAngle(moi, autre) {
+  if (!moi?.ou || !autre?.ou || typeof moi.ou.cap !== 'number') return 0;
+  const d = distanceM(moi.ou, autre.ou);
+  const marge = (moi.ou.prec || 100) + (autre.ou.prec || 100);
+  if (!(d > marge)) return 0;
+  const flou = Math.atan2(marge, Math.max(1, d)) * 180 / Math.PI;
+  if (flou > 50) return 0;
+  const ec = ecartCap(moi.ou.cap, capVers(moi.ou, autre.ou));
+  return 0.12 * Math.max(0, 1 - ec / (CONE_DEG + flou));
+}
+
+function affecteCouleurs(sigs, gens, moi) {
   const paires = [];
   for (let i = 0; i < sigs.length; i++) {
     if (!sigs[i]) continue;
     for (const g of gens) {
       if (!g.couleur) continue;
-      const s = ressemblanceCouleur(sigs[i], g.couleur);
-      if (s >= SEUIL_COUL) paires.push({ i, g, s });
+      const brut = ressemblanceCouleur(sigs[i], g.couleur);
+      if (brut < SEUIL_COUL) continue;
+      const vu = (VUE?.joueurs || []).find((j) => j.id === g.id);
+      paires.push({ i, g, s: brut + (moi ? bonusAngle(moi, vu) : 0), brut });
     }
   }
   paires.sort((a, b) => b.s - a.s);
@@ -457,7 +495,7 @@ function affecteCouleurs(sigs, gens) {
   for (const p of paires) {
     if (prisCorps.has(p.i) || prisGens.has(p.g.id)) continue;
     prisCorps.add(p.i); prisGens.add(p.g.id);
-    parCorps[p.i] = { id: p.g.id, nom: p.g.nom, s: p.s, sur: true };
+    parCorps[p.i] = { id: p.g.id, nom: p.g.nom, s: p.brut, sur: true };
   }
   return parCorps;
 }
@@ -599,7 +637,7 @@ async function boucle() {
     gens = GENS.filter((g) => g.couleur && (!ici.size || ici.has(g.id)));
     const amb = refLumiere(px);
     sigs = corps.map((b) => signatureCouleur(px, torseDuCorps(b), amb));
-    noms = affecteCouleurs(sigs, gens);
+    noms = affecteCouleurs(sigs, gens, VUE?.joueurs.find((j) => j.id === MOI));
   }
   corps.forEach((b, i) => {
     const dedans = b === vise;
@@ -751,9 +789,12 @@ function panneauDiag(sigs, gens, iVise) {
 /* Meme traduction que celle du salon pour les pastilles du vestiaire : case dominante de
    l'histogramme vers une couleur qu'on peut regarder. */
 function teinteLue(i) {
-  if (i >= TEINTES * SATS) { const v = [40, 130, 225][i - TEINTES * SATS]; return `rgb(${v},${v},${v})`; }
-  const t = Math.floor(i / SATS) / TEINTES, sat = (i % SATS) ? 0.85 : 0.45;
-  const l = 0.55, amp = sat * Math.min(l, 1 - l);
+  const chroma = TEINTES * SATS * CLARTES;
+  if (i >= chroma) { const v = [40, 130, 225][i - chroma]; return `rgb(${v},${v},${v})`; }
+  const clair = i % CLARTES;
+  const j = Math.floor(i / CLARTES);
+  const t = Math.floor(j / SATS) / TEINTES, sat = (j % SATS) ? 0.85 : 0.45;
+  const l = [0.3, 0.52, 0.74][clair], amp = sat * Math.min(l, 1 - l);
   const k = (n) => {
     const a = (n + t * 12) % 12;
     return Math.max(0, Math.min(255, Math.round(255 * (l - amp * Math.max(-1, Math.min(a - 3, 9 - a, 1))))));
@@ -812,7 +853,7 @@ async function tire() {
         const gens = GENS.filter((g) => g.couleur && (!ici.size || ici.has(g.id)));
         const amb = refLumiere(ctx);
         const sigs = tous.map((b) => signatureCouleur(ctx, torseDuCorps(b), amb));
-        const id = affecteCouleurs(sigs, gens)[tous.indexOf(corps)];
+        const id = affecteCouleurs(sigs, gens, moi)[tous.indexOf(corps)];
         if (id && id.sur) {
           const vu = VUE.joueurs.find((j) => j.id === id.id);
           if (vu && vu.equipe !== moi.equipe && vu.vivant) cible = id.id;
@@ -1109,14 +1150,29 @@ function surCap(e) {
   MON_OU.cap = brut;
 }
 
-async function suisMaPosition() {
-  if (ouSuivi) return;
+/* LA BOUSSOLE SE DEMANDE SUR UN GESTE, et c'est pour ca qu'elle n'arrivait jamais :
+   iOS refuse `requestPermission()` appele tout seul — silencieusement, l'ecran de
+   diagnostic affichait « pas de boussole » sans qu'on sache pourquoi. On attend donc le
+   premier contact avec l'ecran de jeu, qui en est un. */
+let capDemande = false;
+async function demandeBoussole() {
+  if (capDemande) return;
+  capDemande = true;
   try {
     const D = window.DeviceOrientationEvent;
-    if (D && typeof D.requestPermission === 'function') await D.requestPermission().catch(() => {});
+    if (D && typeof D.requestPermission === 'function') {
+      const rep = await D.requestPermission();
+      if (rep !== 'granted') return;
+    }
     window.addEventListener('deviceorientationabsolute', surCap, true);
     window.addEventListener('deviceorientation', surCap, true);
   } catch { /* sans boussole, on ne filtre que sur la distance */ }
+}
+
+async function suisMaPosition() {
+  if (ouSuivi) return;
+  /* le premier appui sur l'ecran de jeu vaut geste : c'est la que la demande part */
+  document.addEventListener('pointerdown', demandeBoussole, { once: true, capture: true });
   if (!navigator.geolocation) return;
   ouSuivi = navigator.geolocation.watchPosition((p) => {
     MON_OU = Object.assign(MON_OU || {}, {

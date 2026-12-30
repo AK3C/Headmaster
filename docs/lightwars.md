@@ -828,3 +828,42 @@ desormais la feuille de style pour que ca ne revienne pas.
 
   Ces trois symptomes appellent des corrections differentes, et c'est pour ca qu'il faut
   les distinguer **avant** de toucher a quoi que ce soit.
+
+## « Pas de boussole », et deux t-shirts a 50 % chacun (30 decembre 2026)
+
+**LA BOUSSOLE N'ARRIVAIT JAMAIS**, et le panneau de diagnostic le disait sans pouvoir
+l'expliquer. iOS exige que `DeviceOrientationEvent.requestPermission()` parte d'un
+**geste** ; elle etait demandee automatiquement en entrant en partie, donc refusee — en
+silence, comme toujours avec cette API. La demande attend desormais le **premier contact
+avec l'ecran de jeu**, qui en est un. (Meme piege que la dictee du telephone, meme
+famille de permissions.)
+
+**LA CLARTE N'ENTRAIT PAS DANS LA SIGNATURE DES COULEURS**, seulement dans celle des
+gris. Mesure : un **rouge vif et un bordeaux rendaient 1,00** — litteralement la meme
+signature. C'est tout le « ca hesite entre Capou et Fk, 50 % chacun ». Les cases
+chromatiques comptent donc maintenant **12 teintes x 2 saturations x 3 clartes**, plus 3
+gris (75 cases).
+
+Et l'echelle de clarte est **logarithmique**, ce qui n'est pas un raffinement : en
+lineaire, tout ce qui est plus lumineux que la piece tombait encore dans la meme case et
+les deux rouges restaient a **0,92** quelle que soit la taille du sujet. En doublements
+de luminosite — moitie moins, autant, deux fois plus — ils se separent enfin :
+
+| | avant | lineaire | logarithmique |
+|---|---|---|---|
+| rouge vif / bordeaux | 1,00 | 0,92 | **0,27** (sujet lointain) |
+| le meme rouge a l'ombre | — | 1,00 | **0,99** |
+
+L'invariance a la lumiere tient, parce que la clarte reste **relative a la scene** : une
+division par deux de toute l'image ne change aucun rapport.
+
+**L'ANGLE DEPARTAGE, IL NE TRANCHE PAS.** Quand deux vetements se ressemblent, la
+direction ou l'on vise est ce qui reste — mais elle entre comme un **bonus plafonne a
+0,12**, jamais comme un filtre : de quoi separer deux candidats a egalite, pas de quoi
+renverser un ecart franc (le banc verifie les deux). Il vaut zero des que la position est
+trop imprecise pour la distance en jeu, ce qui le rend inoffensif en interieur.
+
+**Au passage** : la pastille de couleur du salon se calculait sur 27 cases. Passee a 75,
+elle n'en fabriquait plus **aucune** — et le vestiaire perdait le seul endroit ou l'on
+verifie son propre scan. Le decoupage est desormais ecrit aux deux endroits, et le banc
+compare les couleurs rendues.
