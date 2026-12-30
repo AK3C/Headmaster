@@ -379,6 +379,24 @@ const COULEUR_T = `function essaiCouleurs() {
        qu'on vise lui ressemble a 0,55, le voisin a 0,95, et c'est pourtant le premier
        qui recoit le nom. Resolus ENSEMBLE, le nom va au mieux place et l'autre prend ce
        qui lui reste. */
+    /* LE DOIGT RESTE POSE, CA TIRE. Un appui = un coup rendait la mitraillette
+       injouable : deux coups par seconde a la main pendant six minutes. La rafale suit
+       le RYTHME DE L'ARME — tirer plus vite ne ferait que collectionner des refus du
+       salon — et le delai est relu a chaque coup, pour qu'on puisse renaitre avec une
+       autre arme sans garder l'ancien rythme. */
+    rafale: (() => {
+      const vAvant = VUE, mAvant = MOI;
+      MOI = 'm';
+      VUE = { phase: 'partie', vies: 30, chargeur: 30,
+        armes: { mitraillette: { cadence: 500 }, sniper: { cadence: 6000 } },
+        joueurs: [{ id: 'm', nom: 'Moi', equipe: 'rouge', vies: 30, vivant: true,
+                    munitions: 20, arme: 'mitraillette' }] };
+      const vite = cadenceArme();
+      VUE.joueurs[0].arme = 'sniper';
+      const lent = cadenceArme();
+      VUE = vAvant; MOI = mAvant;
+      return { vite, lent, auRepos: tirMaintenu === false };
+    })(),
     exclusif: (() => {
       const rouge = Array.from({ length: 75 }, (_, i) => (i === 1 ? 1 : 0));
       const presque = Array.from({ length: 75 }, (_, i) => (i === 1 ? 0.6 : (i === 2 ? 0.4 : 0)));
@@ -684,6 +702,8 @@ setTimeout(async () => {
   /* La reference se prend desormais AVEC LA MEME FONCTION que le jeu : il ne reste
      aucune seconde facon de viser un torse, donc aucun ecart possible entre les deux. */
   ok('plus rien ne depend d\'un visage', g.sansVisage, true);
+  ok('la rafale suit la cadence de l\'arme portee', `${g.rafale.vite}/${g.rafale.lent}`, '500/6000');
+  ok('et rien ne part quand le doigt n\'est pas pose', g.rafale.auRepos, true);
   ok('nommes chacun dans son coin, deux corps revendiquent le meme joueur',
     g.exclusif.chacun, 'Lea,Lea');
   ok('resolus ensemble, le nom va au mieux place', g.exclusif.ensemble, ',Lea');
