@@ -278,8 +278,11 @@ function roboEtat() {
      qui demander, et ce sont les memes chiffres. */
   for (const k of Object.keys(ARMES_VUE)) VUE.armes[k] = ARMES_VUE[k].stats;
   dessineJeu();
-  $('#chrono').textContent = 'vague ' + ROBO.vague;
-  $('#scB').textContent = ROBO.robots.filter((r) => !r.mort).length;
+  /* Le bandeau du haut est celui de la partie a plusieurs : il affiche un score par
+     EQUIPE presente, et en solo il n'y en a qu'une. Les robots encore debout se
+     comptent donc a cote de la vague, la ou on lit le temps a plusieurs. */
+  const debout = ROBO.robots.filter((r) => !r.mort).length;
+  $('#chrono').textContent = `vague ${ROBO.vague} · ${debout}`;
 }
 
 async function roboDemarre() {

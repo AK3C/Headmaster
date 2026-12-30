@@ -10,7 +10,11 @@
 <link rel="apple-touch-icon" href="icone-180.png">
 <title>Light Wars</title>
 <style>
-  :root { --rouge:#e0483c; --bleu:#3a7bf0; --ok:#36c08a; --ink:#eef3fa; --ink2:#8b97a8; --fond:#06080c; }
+  /* Ni vert ni ambre pour la troisieme equipe : le vert dit « cible valide » dans le
+     viseur et l'ambre annonce un danger — un camp dans ces teintes se lirait comme un
+     etat du jeu. */
+  :root { --rouge:#e0483c; --bleu:#3a7bf0; --violet:#9b6cf0; --ok:#36c08a;
+          --ink:#eef3fa; --ink2:#8b97a8; --fond:#06080c; }
   * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; -webkit-user-select:none; user-select:none; }
   html,body { margin:0; height:100%; background:var(--fond); color:var(--ink); overflow:hidden;
               font:15px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif; }
@@ -60,13 +64,15 @@
   .mode:active { transform:scale(.985); }
 
   /* ---- le salon ---- */
-  .camps { display:flex; gap:10px; }
+  .camps { display:flex; gap:8px; }
   .camp { flex:1; background:#0c121b; border-radius:16px; padding:10px; border-top:3px solid #333; min-height:120px; }
   .camp.r { border-top-color:var(--rouge) } .camp.b { border-top-color:var(--bleu) }
-  .camp h2 { font:700 12px/1 inherit; letter-spacing:2px; margin:2px 0 10px; color:var(--ink2);
-             display:flex; justify-content:space-between; }
+  .camp.v { border-top-color:var(--violet) }
+  .camp h2 em { font-size:13px; }
+  .camp h2 { font:700 11px/1 inherit; letter-spacing:1px; margin:2px 0 10px; color:var(--ink2);
+             display:flex; justify-content:space-between; gap:4px; }
   .camp em { font-style:normal; color:var(--ink); }
-  .camp .gens li { padding:8px 10px; background:#121a24; border-left:0; font-size:14px; }
+  .camp .gens li { padding:7px 8px; background:#121a24; border-left:0; font-size:13px; gap:6px; }
   .gens .pot { width:16px; height:16px; border-radius:50%; flex:0 0 16px;
                box-shadow:inset 0 0 0 1px #ffffff33, 0 1px 4px #0008; }
   .gens li.absent { opacity:.42; }
@@ -85,10 +91,11 @@
   button { min-height:54px; border:0; border-radius:13px; background:#1b2430; color:var(--ink);
            font:600 16px/1 inherit; width:100%; margin-top:10px; }
   button.p { background:#2f6df0; }
-  button.r { background:var(--rouge); } button.b { background:var(--bleu); }
+  button.r { background:var(--rouge); } button.b { background:var(--bleu); } button.v { background:var(--violet); }
   button:disabled { opacity:.4; }
   .equipes { display:flex; gap:10px; }
-  .equipes button { margin:0; height:86px; font-size:17px; opacity:.45; border:2px solid transparent; }
+  .equipes button { margin:0; height:86px; font-size:16px; opacity:.45; border:2px solid transparent; flex:1; }
+  .equipes button.v { background:var(--violet); }
   .equipes button.sel { opacity:1; border-color:#fff6; }
   .grandir { flex:1; }
   /* ——— le jeu ——— */
@@ -106,8 +113,9 @@
   @keyframes fl { from { opacity:.35 } to { opacity:0 } }
   #hautJeu { position:absolute; top:0; left:0; right:0; padding:calc(env(safe-area-inset-top) + 10px) 14px 14px;
              background:linear-gradient(#000c,#0000); display:flex; justify-content:space-between; align-items:flex-start; }
+  #scores { display:flex; align-items:baseline; gap:6px; }
   .sc { font:700 24px/1 inherit; font-variant-numeric:tabular-nums; }
-  .sc.r { color:var(--rouge) } .sc.b { color:var(--bleu) }
+  .tiret { color:#55606e; }
   #chrono { font:600 17px/1 inherit; color:var(--ink2); font-variant-numeric:tabular-nums; }
   #basJeu { position:absolute; left:0; right:0; bottom:0; padding:14px 18px calc(env(safe-area-inset-bottom) + 18px);
             background:linear-gradient(#0000,#000d); }
@@ -204,8 +212,9 @@
   .eti b { display:block; font:700 13px/1.3 inherit; text-shadow:0 1px 6px #000, 0 0 3px #000; }
   .eti span { display:inline-flex; gap:3px; }
   .eti i { width:16px; height:5px; border-radius:3px; background:#ffffff33; box-shadow:0 1px 4px #000a; }
-  .eti.r b { color:#ff7a70 } .eti.b b { color:#7fa9ff }
+  .eti.r b { color:#ff7a70 } .eti.b b { color:#7fa9ff } .eti.v b { color:#c3a4ff }
   .eti.r i.plein { background:var(--rouge) } .eti.b i.plein { background:var(--bleu) }
+  .eti.v i.plein { background:var(--violet) }
   .eti.mort { opacity:.45; }
   #feu:disabled { background:#2a323c; }
   #mot { position:absolute; left:0; right:0; top:46%; text-align:center; font:800 30px/1.2 inherit;
@@ -230,6 +239,7 @@
   .gens li { display:flex; align-items:center; gap:10px; padding:11px 12px; background:#0e1520; border-radius:12px;
              margin-bottom:8px; border-left:4px solid #333; }
   .gens li.r { border-left-color:var(--rouge) } .gens li.b { border-left-color:var(--bleu) }
+  .gens li.v { border-left-color:var(--violet) }
   .gens .pret { margin-left:auto; color:var(--ok); font-size:12px; }
   .gens .pas { margin-left:auto; color:var(--ink2); font-size:12px; }
   /* Pas de `flex:1` : l'apercu prend le FORMAT de la camera (pose en JS) et la place
@@ -310,10 +320,9 @@
   <div class="sous">C'est lui que les autres verront quand tu les toucheras.</div>
   <input id="iNom" placeholder="ton prénom" autocomplete="off" maxlength="14">
   <div class="sous" style="margin:14px 0 8px">Ton camp</div>
-  <div class="equipes">
-    <button id="bR" class="r sel">ROUGE</button>
-    <button id="bB" class="b">BLEU</button>
-  </div>
+  <!-- Les camps sont poses par `dessineCamps()` : la table des equipes vit dans le
+       script, et la page n'en connait aucun par son nom. -->
+  <div class="equipes" id="equipes"></div>
   <div class="grandir"></div>
   <div class="err" id="errNom"></div>
   <button id="bEntrer" class="p" disabled>CONTINUER</button>
@@ -349,10 +358,7 @@
 
   <!-- LES DEUX EQUIPES COTE A COTE : une liste unique obligeait a lire la couleur de
        chaque liseré pour savoir qui est avec qui. Et taper son camp y change d'equipe. -->
-  <div class="camps">
-    <div class="camp r"><h2>ROUGE <em id="nbR">0</em></h2><ul class="gens" id="listeR"></ul></div>
-    <div class="camp b"><h2>BLEU <em id="nbB">0</em></h2><ul class="gens" id="listeB"></ul></div>
-  </div>
+  <div class="camps" id="camps"></div>
 
   <div class="grandir"></div>
   <div class="err" id="errSalon"></div>
@@ -374,7 +380,7 @@
     <div id="croix"></div>
     <div id="mot"></div>
     <div id="hautJeu">
-      <div><span class="sc r" id="scR">0</span> <span style="color:#55606e">—</span> <span class="sc b" id="scB">0</span></div>
+      <div id="scores"></div>
       <div id="chrono">6:00</div>
     </div>
     <div id="etiquettes"></div>

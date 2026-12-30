@@ -438,7 +438,9 @@ const MENUS_T = `function essaiMenus() {
   VUE = { phase: 'salon', vies: 3, chargeur: 12, score: { rouge: 0, bleu: 0 }, journal: [],
     joueurs: [{ id: 'm', nom: 'Antoine', equipe: 'rouge', pret: true },
               { id: 'b', nom: 'Lea', equipe: 'bleu', pret: true },
-              { id: 'c', nom: 'Tom', equipe: 'bleu', pret: false, teinte: 'rgb(238,43,43)' }] };
+              { id: 'c', nom: 'Tom', equipe: 'bleu', pret: false, teinte: 'rgb(238,43,43)' },
+              { id: 'd', nom: 'Jo', equipe: 'violet', pret: true }],
+    equipes: ['rouge', 'bleu', 'violet'] };
   ecran('ecrSalon'); dessineSalon();
   return {
     meRepli: repliAvant,
@@ -454,12 +456,17 @@ const MENUS_T = `function essaiMenus() {
     armeCartes: (dessineChoixArmes('fusil'), document.querySelectorAll('#choixArmes .carteArme').length),
     armeChoisie: document.querySelector('#choixArmes .sel').dataset.arme,
     meSoloSansForm: repliAvant && !document.querySelector('#bSolo').disabled,
-    meRouges: document.querySelectorAll('#listeR li').length,
-    meBleus: document.querySelectorAll('#listeB li').length,
-    meCompteur: document.querySelector('#nbB').textContent,
+    /* TROIS CAMPS. Le salon les fabrique depuis la liste du serveur : on compte donc
+       les colonnes, pas des identifiants ecrits en dur. */
+    meCamps: document.querySelectorAll('#camps .camp').length,
+    meRouges: document.querySelectorAll('#camps .camp.r li').length,
+    meBleus: document.querySelectorAll('#camps .camp.b li').length,
+    meViolets: document.querySelectorAll('#camps .camp.v li').length,
+    meCompteur: document.querySelector('#camps .camp.b em').textContent,
     meCamp: document.querySelector('#bCamp').textContent,
+    meBoutons: [...document.querySelectorAll('#equipes button')].map((b) => b.textContent).join(','),
     meLancer: document.querySelector('#bLancer').disabled,
-    mePastille: !!document.querySelector('#listeB .pot'),
+    mePastille: !!document.querySelector('#camps .camp.b .pot'),
   };
 }`;
 
@@ -651,7 +658,9 @@ setTimeout(async () => {
   ok('et il ne fait rien si on insiste', g.roPleinIgnore, true);
   ok('chargeur presque vide, il se signale', g.roBesoin, true);
   ok('le HUD du solo est celui de la partie', g.roVies, 3);
-  ok('et le chrono compte les vagues', g.roChrono, (v) => /^vague \d+$/.test(v));
+  /* en solo le bandeau du haut n'a qu'un score (une seule equipe) : les robots encore
+     debout se comptent a cote de la vague, la ou on lit le temps a plusieurs */
+  ok('et le chrono compte les vagues et les robots', g.roChrono, (v) => /^vague \d+ · \d+$/.test(v));
 
   /* ---- les menus : le chemin, pas l'allure ---- */
   ok('l\'accueil n\'affiche pas de formulaire', g.meRepli, true);
@@ -676,9 +685,13 @@ setTimeout(async () => {
   ok('le dessin suit l\'arme portee', `${g.armePosee}/${g.armeDessin}/${g.armeNom}`, 'sniper/true/SNIPER');
   ok('trois armes au choix quand on est a terre', g.armeCartes, 3);
   ok('et celle qu\'on porte est marquee', g.armeChoisie, 'fusil');
-  ok('le salon range les joueurs par camp', `${g.meRouges}/${g.meBleus}`, '1/2');
-  ok('et compte les presents', g.meCompteur, '2');
-  ok('le bouton propose le camp d\'en face', g.meCamp, 'PASSER CHEZ LES BLEUS');
+  ok('le salon montre les trois camps', g.meCamps, 3);
+  ok('et y range chacun', `${g.meRouges}/${g.meBleus}/${g.meViolets}`, '1/2/1');
+  ok('chaque camp compte les siens', g.meCompteur, '2');
+  /* A trois camps, « l'autre equipe » ne veut plus rien dire : le bouton annonce celui
+     ou l'on VA, et on tourne. */
+  ok('le bouton annonce le camp suivant', g.meCamp, 'PASSER CHEZ LES BLEUS');
+  ok('on choisit son camp parmi trois', g.meBoutons, 'ROUGE,BLEU,VIOLET');
   ok('deux joueurs prets suffisent a lancer', g.meLancer, false);
   ok('la couleur enregistree se voit dans le salon', g.mePastille, true);
 

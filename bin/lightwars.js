@@ -77,6 +77,12 @@ const TYPES = {
  * dire « j'ai vu Paul dans mon viseur » ; s'il se trompait de nom, ou s'il envoyait le
  * meme tir deux fois, c'est ici que ca s'arrete. Le client n'a pas a etre honnete.
  */
+/* TROIS CAMPS. Le jeu en a longtemps eu deux, et la binarite s'etait glissee partout :
+ * le score se deduisait des touches RECUES (« ce que l'un encaisse, l'autre le marque »),
+ * ce qui ne veut plus rien dire des qu'un troisieme tire. La liste fait foi, ici et dans
+ * la page, et tout ce qui compte les equipes la parcourt. */
+const EQUIPES = ['rouge', 'bleu', 'violet'];
+
 const VIES = 3;            /* trois touches et on repart */
 const RENAISSANCE = 7000;  /* ms d'attente avant de revenir, et d'invulnerabilite */
 const DUREE = 6 * 60 * 1000;
@@ -233,12 +239,17 @@ function vue() {
     munitions: j.munitions, renaitA: j.renaitA || 0, rechargeA: j.rechargeA || 0, vu: j.vu,
     arme: j.arme || ARME_PAR_DEFAUT, absent: !!j.partiA, teinte: teinteDe(j.couleur),
   }));
-  const score = { rouge: 0, bleu: 0 };
-  for (const j of joueurs) score[j.equipe === 'bleu' ? 'rouge' : 'bleu'] += j.recu;
+  /* LE SCORE SE COMPTE SUR LES TOUCHES DONNEES, pas sur les touches recues. L'ancien
+   * calcul attribuait a « l'autre equipe » ce qu'un joueur avait encaisse : avec deux
+   * camps ca tombait juste par hasard, avec trois ca attribue les points au mauvais. */
+  const score = {};
+  for (const e of EQUIPES) score[e] = 0;
+  for (const j of joueurs) score[j.equipe] = (score[j.equipe] || 0) + j.touches;
   return {
     phase: P.phase, joueurs, score, journal: P.journal.slice(-6),
     reste: P.phase === 'partie' ? Math.max(0, P.fin - maintenant()) : 0,
     vies: VIES, chargeur: CHARGEUR, recharge: RECHARGE, maintenant: maintenant(), armes: ARMES,
+    equipes: EQUIPES,
     visagesRev: P.visagesRev,
   };
 }
@@ -471,7 +482,7 @@ async function api(req, res, route, u) {
      * vetement change, et c'est lui qui designe la personne. */
     if (!j.couleur) retrouveVisage(j, nom, id);
     j.nom = nom;
-    j.equipe = d.equipe === 'bleu' ? 'bleu' : 'rouge';
+    j.equipe = EQUIPES.includes(d.equipe) ? d.equipe : EQUIPES[0];
     j.vu = maintenant();
     P.joueurs.set(id, j);
     P.visagesRev++;          /* la liste des porteurs de couleur a change */

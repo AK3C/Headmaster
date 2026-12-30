@@ -657,3 +657,28 @@ affichait une phrase au lieu du jeu. Deux causes, et une regle a retenir.
 **propre stockage**, separe de Safari. Le lien retenu dans `localStorage` (`lw_lien`) ne
 lui est donc d'aucun secours au premier lancement — il ne sert qu'a elle-meme ensuite.
 Tout ce qui doit survivre a l'installation doit tenir dans **l'URL ou le manifeste**.
+
+## Une troisieme equipe (30 decembre 2026)
+
+Le jeu a eu deux camps pendant des semaines, et la **binarite s'etait ecrite partout** :
+« l'autre equipe », « passer chez les bleus », deux colonnes, deux nombres. Ajouter un
+camp, c'est surtout defaire ces raccourcis.
+
+- **LE SCORE SE COMPTAIT A L'ENVERS**, et personne ne pouvait le voir a deux : il
+  additionnait les touches **recues** en les creditant « a l'autre » (`score[j.equipe ===
+  'bleu' ? 'rouge' : 'bleu'] += j.recu`). Avec deux camps le resultat tombe juste par
+  accident ; avec trois, un point marque par le violet allait au bleu. On compte
+  desormais les touches **donnees**, ce qui vaut pour n'importe quel nombre d'equipes.
+- **LA LISTE FAIT FOI, DES DEUX COTES** : `EQUIPES` dans le salon (qui la publie dans
+  `vue()`), `EQ` dans la page (noms et couleurs). Les camps du salon, les boutons de
+  choix, les pastilles et le classement de fin sont **fabriques** par boucle — ajouter
+  un quatrieme camp ne demandera pas d'y revenir.
+- **LE BOUTON DE CAMP ANNONCE OU L'ON VA**, et tourne (`campSuivant`) : « passer chez les
+  autres » n'a plus de sens a trois.
+- **NI VERT NI AMBRE** pour la nouvelle couleur : le vert dit « cible valide » dans le
+  viseur, l'ambre annonce un danger. Un camp dans ces teintes se lirait comme un etat du
+  jeu — d'ou le **violet**.
+- **Le bandeau de score n'affiche que les camps qui ont du monde** : trois nombres en
+  haut d'ecran alors qu'on joue a deux, c'est une colonne a lire pour rien. En **solo**,
+  il n'y a donc qu'un score — et les robots encore debout se comptent a cote de la vague,
+  la ou on lit le temps a plusieurs.

@@ -49,6 +49,20 @@ if (!SECRET) {
    tromper de cible de temps en temps que de ne jamais pouvoir toucher personne. */
 let SEUIL_COUL = 0.10, MARGE_COUL = 0;
 
+/* LES CAMPS, EN UN SEUL ENDROIT. Le jeu en a eu deux pendant des semaines, et « l'autre
+   equipe » s'etait ecrit partout — dans le score, dans les couleurs, dans le bouton qui
+   change de camp. A trois, chacune de ces formules devient fausse. Tout ce qui compte
+   les equipes parcourt cette table, et le salon en tient la liste de son cote. */
+const EQ = {
+  rouge: { nom: 'ROUGE', cle: 'r', coul: '#e0483c', clair: '#ff7a70' },
+  bleu: { nom: 'BLEU', cle: 'b', coul: '#3a7bf0', clair: '#7fa9ff' },
+  /* Ni vert ni ambre : le vert dit « cible valide » dans le viseur et l'ambre annonce un
+     danger. Une troisieme equipe dans ces teintes se lirait comme un etat du jeu. */
+  violet: { nom: 'VIOLET', coul: '#9b6cf0', cle: 'v', clair: '#c3a4ff' },
+};
+const LES_EQUIPES = () => (VUE && VUE.equipes) || Object.keys(EQ);
+const eqDe = (nom) => EQ[nom] || EQ.rouge;
+
 let human = null, VUE = null, GENS = [], fluxSSE = null;
 /* On reprend son identite apres un rechargement — Safari recharge la page des que le
    telephone se verrouille, et un joueur qui redevient un inconnu perdrait ses vies au
@@ -522,7 +536,7 @@ function etiquettes(corps, video, canvas) {
   const cle = vivants.map((v) => v.j.id + v.j.vies + (v.j.vivant ? 1 : 0)).join('|');
   if (cle !== hote.dataset.cle) {
     hote.dataset.cle = cle;
-    hote.innerHTML = vivants.map((v) => `<div class="eti ${v.j.equipe === 'bleu' ? 'b' : 'r'}${v.j.vivant ? '' : ' mort'}" data-id="${v.j.id}">
+    hote.innerHTML = vivants.map((v) => `<div class="eti ${eqDe(v.j.equipe).cle}${v.j.vivant ? '' : ' mort'}" data-id="${v.j.id}">
       <b>${v.j.nom}</b><span>${Array.from({ length: VUE.vies }, (_, i) => `<i class="${i < v.j.vies ? 'plein' : ''}"></i>`).join('')}</span></div>`).join('');
   }
   /* `cover` ROGNE les cotes : un corps vu au bord de l'image video tombe hors de l'ecran,
@@ -641,8 +655,12 @@ function rechargeEnCours(moi) {
 function dessineJeu() {
   const moi = VUE.joueurs.find((j) => j.id === MOI);
   if (!moi) return;
-  $('#scR').textContent = VUE.score.rouge;
-  $('#scB').textContent = VUE.score.bleu;
+  /* On n'affiche que les camps QUI ONT DU MONDE : trois nombres en haut d'ecran alors
+     qu'on joue a deux, c'est une colonne de plus a lire pour rien. */
+  const joues = LES_EQUIPES().filter((e) => VUE.joueurs.some((j) => j.equipe === e));
+  $('#scores').innerHTML = (joues.length ? joues : LES_EQUIPES().slice(0, 2))
+    .map((e) => `<span class="sc" style="color:${eqDe(e).coul}">${VUE.score[e] || 0}</span>`)
+    .join('<span class="tiret">—</span>');
   const s = Math.ceil(VUE.reste / 1000);
   $('#chrono').textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 
@@ -691,7 +709,7 @@ function dessineJeu() {
     $('#renait').textContent = 'retour dans ' + Math.max(0, Math.ceil((moi.renaitA - Date.now()) / 1000)) + ' s';
   }
   $('#journal').innerHTML = VUE.journal.slice(-4).map((l) => {
-    const c = l.equipe === 'bleu' ? '#3a7bf0' : l.equipe === 'rouge' ? '#e0483c' : '#8b97a8';
+    const c = l.equipe ? eqDe(l.equipe).coul : '#8b97a8';
     return `<div style="color:${c}">${l.texte}</div>`;
   }).join('');
 }
@@ -708,19 +726,25 @@ function dessineSalon() {
       ${j.teinte ? `<i class="pot" style="background:${j.teinte}"></i>` : ''}
       <span>${j.nom}</span>${j.id === MOI ? '<span style="color:#8b97a8;font-size:12px">toi</span>' : ''}
       <span class="${j.absent ? 'pas' : (j.pret ? 'pret' : 'pas')}">${j.absent ? 'parti' : (j.pret ? '✓' : '…')}</span></li>`;
-  const rouges = VUE.joueurs.filter((j) => j.equipe !== 'bleu');
-  const bleus = VUE.joueurs.filter((j) => j.equipe === 'bleu');
-  $('#listeR').innerHTML = rouges.map(carte).join('');
-  $('#listeB').innerHTML = bleus.map(carte).join('');
-  $('#nbR').textContent = rouges.length;
-  $('#nbB').textContent = bleus.length;
+  $('#camps').innerHTML = LES_EQUIPES().map((e) => {
+    const gens = VUE.joueurs.filter((j) => j.equipe === e);
+    return `<div class="camp ${eqDe(e).cle}"><h2>${eqDe(e).nom} <em>${gens.length}</em></h2>
+      <ul class="gens">${gens.map(carte).join('')}</ul></div>`;
+  }).join('');
   /* un parti ne compte pas comme pret : sinon deux fantomes suffiraient a lancer */
   const prets = VUE.joueurs.filter((j) => j.pret && !j.absent).length;
   const moi = VUE.joueurs.find((j) => j.id === MOI);
   $('#sousSalon').textContent = prets < 2 ? 'il faut au moins deux joueurs prêts'
     : `${prets} joueurs prêts — l'un de vous lance`;
   $('#bLancer').disabled = prets < 2;
-  $('#bCamp').textContent = moi && moi.equipe === 'bleu' ? 'PASSER CHEZ LES ROUGES' : 'PASSER CHEZ LES BLEUS';
+  /* A trois camps, « passer chez les autres » ne veut plus rien dire : le bouton
+     annonce donc CELUI OU L'ON VA, et on tourne. */
+  if (moi) $('#bCamp').textContent = 'PASSER CHEZ LES ' + eqDe(campSuivant(moi.equipe)).nom + 'S';
+}
+
+function campSuivant(actuel) {
+  const l = LES_EQUIPES();
+  return l[(Math.max(0, l.indexOf(actuel)) + 1) % l.length];
 }
 
 /* CHANGER DE CAMP SANS RESCANNER : le salon ne jette la couleur que si le PRENOM change
@@ -728,7 +752,7 @@ function dessineSalon() {
 $('#bCamp').onclick = async () => {
   const moi = VUE?.joueurs.find((j) => j.id === MOI);
   if (!moi) return;
-  equipe = moi.equipe === 'bleu' ? 'rouge' : 'bleu';
+  equipe = campSuivant(moi.equipe);
   try { await envoie('entre', { nom: moi.nom, equipe }); } catch (e) { $('#errSalon').textContent = e.message; }
 };
 
@@ -758,11 +782,15 @@ function dessineFin() {
   $('#bEncore').style.display = solo ? '' : 'none';
   $('#bRejouer').textContent = solo ? 'RETOUR AU DÉBUT' : 'RETOUR AU SALON';
   if (solo) return;
-  const r = VUE.score.rouge, b = VUE.score.bleu;
-  $('#titreFin').textContent = r === b ? 'Égalité' : (r > b ? 'Les rouges gagnent' : 'Les bleus gagnent');
-  $('#sousFin').textContent = `${r} — ${b}`;
+  const joues = LES_EQUIPES().filter((e) => VUE.joueurs.some((j) => j.equipe === e));
+  const classe = (joues.length ? joues : LES_EQUIPES())
+    .map((e) => ({ e, pts: VUE.score[e] || 0 })).sort((a, b) => b.pts - a.pts);
+  const exaequo = classe.length > 1 && classe[0].pts === classe[1].pts;
+  $('#titreFin').textContent = exaequo ? 'Égalité' : `Les ${eqDe(classe[0].e).nom.toLowerCase()}s gagnent`;
+  $('#sousFin').innerHTML = classe
+    .map((c) => `<span style="color:${eqDe(c.e).coul}">${c.pts}</span>`).join(' — ');
   $('#listeFin').innerHTML = [...VUE.joueurs].sort((a, b2) => b2.touches - a.touches).map((j) => `
-    <li class="${j.equipe === 'bleu' ? 'b' : 'r'}"><span>${j.nom}</span>
+    <li class="${eqDe(j.equipe).cle}"><span>${j.nom}</span>
     <span class="pret">${j.touches} touches</span></li>`).join('');
 }
 
@@ -834,8 +862,21 @@ $('#bDuo').onclick = () => {
 };
 $('#bRetour').onclick = () => { $('#iNom').blur(); ecran('ecrEntree'); };
 
-$('#bR').onclick = () => { equipe = 'rouge'; $('#bR').classList.add('sel'); $('#bB').classList.remove('sel'); };
-$('#bB').onclick = () => { equipe = 'bleu'; $('#bB').classList.add('sel'); $('#bR').classList.remove('sel'); };
+/* Les boutons de camp sont fabriques depuis la table : en ajouter un quatrieme un jour
+   ne demandera pas d'y revenir. */
+function dessineCamps() {
+  const hote = $('#equipes');
+  hote.innerHTML = Object.keys(EQ)
+    .map((e) => `<button class="${EQ[e].cle}${e === equipe ? ' sel' : ''}" data-eq="${e}">${EQ[e].nom}</button>`)
+    .join('');
+}
+$('#equipes').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-eq]');
+  if (!b) return;
+  equipe = b.dataset.eq;
+  dessineCamps();
+});
+dessineCamps();
 
 $('#bEntrer').onclick = async () => {
   const nom = $('#iNom').value.trim();
@@ -1013,7 +1054,8 @@ if ('serviceWorker' in navigator) {
      milieu d'une partie, c'est du temps perdu a quatre pattes derriere un canape. */
   const dernier = localStorage.getItem('lw_nom');
   if (dernier) $('#iNom').value = dernier;
-  if (localStorage.getItem('lw_equipe') === 'bleu') $('#bB').click();
+  const dernierCamp = localStorage.getItem('lw_equipe');
+  if (dernierCamp && EQ[dernierCamp]) { equipe = dernierCamp; dessineCamps(); }
   try {
     human = new Human.Human(cfg);
     await human.load();
