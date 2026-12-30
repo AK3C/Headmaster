@@ -858,6 +858,17 @@ function cssSansRaccourciInvalide() {
   ok('aucun raccourci `font` ne finit par `inherit`', mauvaises, 0);
 }
 
+/* LE SUIVI DE POSITION DOIT DEMARRER SUR LE CHEMIN NORMAL. Il n'etait lance que par
+ * `rejoinsLaPartie`, donc jamais quand la partie partait DU SALON — ou l'on arrive par
+ * `surEtat`. Les seules coordonnees venaient alors du bouton mine, qui prend un point
+ * unique : « les coordonnees ne changent absolument jamais ». Ca ne se voit pas a
+ * l'execution sans deux telephones et une vraie partie ; ca se lit dans le texte. */
+function suiviDemarreEnPartie() {
+  const t = fs.readFileSync(path.join(RACINE, 'public', 'jeu', 'lw', 'jeu.js'), 'utf8');
+  const surEtat = t.slice(t.indexOf('async function surEtat('), t.indexOf('function ecoute('));
+  ok('surEtat lance le suivi de position', /suisMaPosition\(\)/.test(surEtat), true);
+}
+
 function sourceSansVisage() {
   for (const f of ['jeu.js', 'robots.js', 'armes.js']) {
     const t = fs.readFileSync(path.join(RACINE, 'public', 'jeu', 'lw', f), 'utf8');
@@ -870,6 +881,7 @@ setTimeout(async () => {
   SECRET = secretDuBanc();
   sourceSansVisage();
   cssSansRaccourciInvalide();
+  suiviDemarreEnPartie();
   await arbitrage();
   await installable();
 

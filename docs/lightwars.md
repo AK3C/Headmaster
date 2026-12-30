@@ -940,3 +940,27 @@ precision a 12 m. Le debogueur affiche le motif exact : `tu ne t'es pas approch�
 l'age de la mesure si elle a plus de cinq secondes. Tout le reste en decoule — distances
 aux mines, filtre de position, filtre d'angle — et des coordonnees figees ou une marge de
 vingt metres expliquent la moitie des surprises, encore faut-il les voir.
+
+## Le suivi de position ne demarrait pas sur le chemin normal (30 decembre 2026)
+
+« Les coordonnees gps affichees ne changent toujours pas » — apres avoir corrige le
+cache, apres avoir ajoute un sondage actif. La cause etait en amont de tout ca :
+**`suisMaPosition()` n'etait appelee que par `rejoinsLaPartie()`**, c'est-a-dire en
+rejoignant une partie DEJA commencee. Lancee depuis le salon — le cas normal — on passe
+par `surEtat`, et le suivi ne demarrait **jamais**.
+
+Les seules coordonnees venaient alors du bouton mine, qui prend **un point unique** avec
+`getCurrentPosition`. D'ou une position parfaitement figee, et une mine de Capou
+immobile a 3,3 m.
+
+Trois lecons, dans l'ordre d'importance :
+
+- **un demarrage doit etre pose sur l'ETAT, pas sur un chemin.** La condition est
+  desormais « la partie tourne et je suis un joueur », dans `surEtat`, et la fonction se
+  garde elle-meme d'un second demarrage. Peu importe par ou l'on arrive.
+- **ca ne se voit pas a l'execution** sans deux telephones et une vraie partie — mais ca
+  se lit dans le texte. Le banc verifie que `surEtat` lance le suivi.
+- **un refus doit se voir** : les deux rappels d'erreur de la geolocalisation etaient
+  vides. Permission refusee, position indisponible et delai depasse donnaient le meme
+  ecran muet. Le panneau dit maintenant « suivi ARRETE · refusé », et compte les mesures
+  recues — c'est ce qui separe « le capteur ne bouge pas » de « on ne recoit rien ».

@@ -761,9 +761,13 @@ function panneauDiag(sigs, gens, iVise) {
       + `${typeof moi.ou.cap === 'number' ? ` · cap ${Math.round(moi.ou.cap)}°` : ' · sans cap'}</span>`
       + `<br><b></b><span class="${age > 10 ? 'non' : 'mou'}">envoyé il y a ${age} s</span>`
       + ` <span class="mou">· ${ouPoints} mesure${ouPoints > 1 ? 's' : ''}`
-      + `${depuis === null ? '' : `, la dernière il y a ${depuis} s`}</span>`);
+      + `${depuis === null ? '' : `, la dernière il y a ${depuis} s`}`
+      + `${ouSuivi ? '' : ' · <b class="non">suivi arrêté</b>'}`
+      + `${ouErreur ? ' · ' + ouErreur : ''}</span>`);
   } else {
-    lignes.push('<b>gps</b> <span class="non">aucune position</span>'
+    lignes.push(`<b>gps</b> <span class="non">aucune position</span>`
+      + ` <span class="mou">· suivi ${ouSuivi ? 'actif' : '<b class="non">arrêté</b>'}`
+      + `${ouErreur ? ' · ' + ouErreur : ''}</span>`
       + (MON_OU && typeof MON_OU.cap === 'number' ? ` <span class="mou">(cap ${Math.round(MON_OU.cap)}°)</span>` : ''));
   }
 
@@ -1117,6 +1121,13 @@ async function surEtat(v) {
   const avant = VUE?.phase;
   const avantRev = VUE?.visagesRev;
   VUE = v;
+  /* LE SUIVI DE POSITION DEMARRE DES QUE LA PARTIE TOURNE, par quelque chemin qu'on y
+     arrive. Il n'etait lance que par `rejoinsLaPartie` — donc jamais quand la partie
+     etait lancee DEPUIS LE SALON, qui est le cas normal. Les seules coordonnees venaient
+     alors du bouton mine, qui prend un point unique : d'ou des coordonnees qui ne
+     changeaient « absolument jamais ». La fonction se garde elle-meme d'un second
+     demarrage. */
+  if (v.phase === 'partie' && MOI) suisMaPosition();
   /* Les signatures changent quand quelqu'un (re)fait son haut : sans ce rappel, chaque
      telephone resterait sur la liste du debut. */
   /* PAS DE `&& GENS.length` ICI. Cette condition a coute une partie entiere : un
@@ -1175,7 +1186,7 @@ function ecoute() {
 let MON_OU = null, ouEnvoye = 0, ouSuivi = null;
 /* De quoi distinguer « le GPS ne bouge pas » de « on ne recoit plus rien » : sans ce
    compteur, les deux donnent le meme ecran — des coordonnees figees. */
-let ouPoints = 0, ouDernier = 0;
+let ouPoints = 0, ouDernier = 0, ouErreur = '';
 
 function surCap(e) {
   const brut = typeof e.webkitCompassHeading === 'number'
@@ -1217,11 +1228,19 @@ async function suisMaPosition() {
      changent absolument jamais ». On demande donc une mesure FRAICHE toutes les trois
      secondes (`maximumAge: 0`, sinon le navigateur ressert son cache), en gardant le
      watch pour les cas ou il parle de lui-meme. */
-  ouSuivi = navigator.geolocation.watchPosition(recoitPoint, () => {},
+  /* UN REFUS DOIT SE VOIR. Les deux rappels d'erreur etaient vides : permission
+     refusee, position indisponible ou delai depasse donnaient le meme ecran muet — des
+     coordonnees figees, sans rien pour distinguer les trois. */
+  const rate = (e) => {
+    ouErreur = e && e.code === 1 ? 'refusé'
+      : e && e.code === 2 ? 'position indisponible'
+        : e && e.code === 3 ? 'délai dépassé' : 'erreur';
+  };
+  ouSuivi = navigator.geolocation.watchPosition(recoitPoint, rate,
     { enableHighAccuracy: true, maximumAge: 0, timeout: 20000 });
   setInterval(() => {
     if (!SECRET || !MOI) return;
-    navigator.geolocation.getCurrentPosition(recoitPoint, () => {},
+    navigator.geolocation.getCurrentPosition(recoitPoint, rate,
       { enableHighAccuracy: true, maximumAge: 0, timeout: 8000 });
   }, 3000);
 }
@@ -1233,6 +1252,7 @@ function recoitPoint(p) {
   });
   ouPoints++;
   ouDernier = Date.now();
+  ouErreur = '';
   const t = Date.now();
   /* une fois toutes les deux secondes et demie : la position d'un joueur qui court ne
      change pas assez vite pour justifier davantage, et le salon n'est pas une balise */
