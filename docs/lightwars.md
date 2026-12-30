@@ -759,11 +759,25 @@ d'un coup — toutes ses vies, pas une.
 - **L'ARBITRE EST LE SALON**, comme pour les touches : il connait toutes les positions,
   et le compte a rebours doit etre le meme pour tout le monde. Un telephone ne decide
   pas qu'il a survecu.
-- **LE GPS N'A PAS LA PRECISION DE CE RAYON, et c'est assume** : on previent **large**
-  (on retranche du calcul la marge annoncee par le telephone — si l'on ne peut pas
-  exclure d'etre dedans, on alerte) mais on ne **tue** que sur la meilleure estimation,
-  sans preter de marge a personne. Mieux vaut courir pour rien que mourir sans avoir ete
-  prevenu ; l'inverse ferait sauter toute la piece a chaque explosion.
+- **LE GPS N'A PAS LA PRECISION DE CE RAYON**, et la premiere version s'est fait
+  rattraper : « si j'appuie et que personne ne bouge, tout le monde meurt meme s'ils sont
+  loin ». Evidemment — avec dix metres d'incertitude, **chacun est a zero metre de
+  chacun**. Trois conditions sont donc exigees pour mourir, et chacune repond a un cas :
+  1. **etre dessus** selon la meilleure estimation, sans preter de marge a personne
+     (sinon l'incertitude tue la piece entiere) ;
+  2. **que le telephone sache ou il est a cette echelle** (`MINE_PREC_MAX`, 6 m) : au-dela
+     on ne peut affirmer de personne qu'il etait dessus. Seul **le poseur** echappe a
+     cette condition — la mine a ete posee a SA position, il est dessus par construction ;
+  3. **n'avoir pas bouge** (`MINE_FUITE`, 2 m depuis l'alerte). C'est ce qu'on annonce
+     aux joueurs, et c'est la mesure la plus fiable dont on dispose : le **deplacement**
+     d'un meme telephone est bien meilleur que sa position absolue, le biais du GPS
+     etant commun aux deux mesures et s'annulant.
+  Consequence a connaitre : **en interieur, la mine ne tue guere que son poseur**, parce
+  que personne d'autre n'a une position assez sure. C'est volontaire — mieux vaut une
+  mine inoffensive qu'une mine qui fauche la maison. Dehors, avec 3 a 5 m de precision,
+  elle fait son travail.
+  L'**alerte**, elle, reste large mais plafonnee (la marge comptee ne depasse pas 6 m) :
+  prevenir tout le monde a chaque mine reviendrait a ne prevenir personne.
 - **LES MINES BATTENT A 250 ms**, pas a la seconde comme le reste : un sursis de trois
   secondes verifie une fois par seconde, c'est jusqu'a un tiers du delai d'erreur.
 - **Le poseur saute avec**, s'il est reste dessus — et le banc le verifie.

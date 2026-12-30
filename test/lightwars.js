@@ -170,6 +170,41 @@ async function arbitrage() {
   ok('et le poseur saute avec, s\'il est reste dessus', vu(apres, 'Mineur').vivant, false);
   for (const j of [mineur, pres, loin]) await poste('sors', { id: j.id });
 
+  /* ET SURTOUT : CE QUI SAUVE. Une mine posee dans une maison tuait tout le monde —
+     avec dix metres d'incertitude, chacun est a « zero metre » de chacun. Deux regles
+     l'empechent, et il faut les verifier separement :
+       — un telephone qui ne sait pas ou il est a trois metres pres ne peut etre declare
+         « dessus » (sauf le poseur, qui l'est par construction) ;
+       — avoir BOUGE sauve, et c'est ce qu'on annonce aux joueurs. Le deplacement d'un
+         meme telephone est bien plus fiable que sa position absolue. */
+  /* LE SALON EST PLEIN A HUIT, et le banc en a cree davantage au fil de ses controles :
+     le dernier entrant se voyait refuser l'entree, son identifiant restait vide, et le
+     controle echouait sur un joueur qui n'existait pas. On fait donc place nette. */
+  const encore = await premierEtat('');
+  for (const j of (encore.joueurs || [])) {
+    if (![a.id, b.id, c.id].includes(j.id)) await poste('sors', { id: j.id });
+  }
+  const zap = await poste('entre', { nom: 'Zap', equipe: 'rouge' });
+  const flou = await poste('entre', { nom: 'Flou', equipe: 'bleu' });
+  const court = await poste('entre', { nom: 'Court', equipe: 'bleu' });
+  const reste = await poste('entre', { nom: 'Reste', equipe: 'bleu' });
+  for (const j of [zap, flou, court, reste]) await poste('visage', { id: j.id, couleur: teinte });
+  await poste('ou', { id: zap.id, lat: 43.71, lon: 5.18, prec: 4 });
+  await poste('ou', { id: flou.id, lat: 43.710009, lon: 5.18, prec: 15 });   /* 1 m, GPS flou */
+  await poste('ou', { id: court.id, lat: 43.710009, lon: 5.18, prec: 4 });
+  await poste('ou', { id: reste.id, lat: 43.710009, lon: 5.18, prec: 4 });
+  await poste('mine', { id: zap.id });
+  await poste('mine', { id: zap.id });
+  await new Promise((r) => setTimeout(r, 700));
+  await poste('ou', { id: court.id, lat: 43.710072, lon: 5.18, prec: 4 });   /* il s'enfuit */
+  await new Promise((r) => setTimeout(r, 3200));
+  const bilan = await premierEtat('');
+  ok('un GPS trop flou ne declare personne « dessus »', vu(bilan, 'Flou').vivant, true);
+  ok('mais le poseur, lui, est dessus par construction', vu(bilan, 'Zap').vivant, false);
+  ok('celui qui a couru s\'en sort', vu(bilan, 'Court').vivant, true);
+  ok('celui qui n\'a pas bouge, non', vu(bilan, 'Reste').vivant, false);
+  for (const j of [zap, flou, court, reste]) await poste('sors', { id: j.id });
+
   /* On peut aussi recharger AVANT d'etre a sec : le tir suivant est alors refuse. Il
      faut avoir tire au moins une fois — un chargeur plein n'a rien a recharger. */
   await new Promise((r) => setTimeout(r, 450));

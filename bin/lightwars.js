@@ -94,6 +94,15 @@ const EQUIPES = ['rouge', 'bleu', 'violet'];
  */
 const MINE_RAYON = 3;      /* metres */
 const MINE_DELAI = 3000;   /* ms de sursis, une fois amorcee */
+/* AU-DELA, LE TELEPHONE NE SAIT PAS OU IL EST a trois metres pres : on ne peut alors
+ * affirmer de personne qu'il etait dessus. Un GPS d'interieur annonce 10 a 20 m — c'est
+ * pour ca qu'une mine posee dans une maison ne tuait QUE TOUT LE MONDE : chacun etait a
+ * « zero metre » de chacun. */
+const MINE_PREC_MAX = 6;
+/* Et le vrai critere de survie est celui qu'on annonce aux joueurs : BOUGER. Le
+ * deplacement d'un meme telephone sur trois secondes est bien plus fiable que sa
+ * position absolue (le biais du GPS est commun aux deux mesures et s'annule). */
+const MINE_FUITE = 2;
 
 const VIES = 3;            /* trois touches et on repart */
 const RENAISSANCE = 7000;  /* ms d'attente avant de revenir, et d'invulnerabilite */
@@ -332,7 +341,10 @@ function dangerDe(j, t) {
   let reste = 0;
   for (const m of P.mines) {
     if (!m.amorceeA) continue;
-    const d = metresEntre(j.ou, m) - (j.ou.prec || 100);
+    /* On previent large, mais pas au point d'alerter la maison entiere : la marge prise
+     * en compte est plafonnee, sinon un GPS qui annonce vingt metres mettrait tout le
+     * monde en fuite a chaque mine. */
+    const d = metresEntre(j.ou, m) - Math.min(j.ou.prec || 100, MINE_PREC_MAX);
     if (d > MINE_RAYON) continue;
     const r = Math.max(0, m.amorceeA + MINE_DELAI - t);
     if (!reste || r < reste) reste = r;
@@ -351,7 +363,19 @@ function explosions() {
     const poseur = P.joueurs.get(m.de);
     for (const j of P.joueurs.values()) {
       if (!j.vivant || !j.ou) continue;
+      const soiMeme = poseur && poseur.id === j.id;
+      /* TROIS CONDITIONS, ET CHACUNE A SA RAISON.
+       * 1. Etre dessus selon la meilleure estimation — sans preter de marge, sinon dix
+       *    metres d'incertitude tueraient la piece entiere. */
       if (metresEntre(j.ou, m) > MINE_RAYON) continue;
+      /* 2. Que le telephone sache ou il est A CETTE ECHELLE. Celui qui a pose la mine
+       *    fait exception : elle a ete posee a SA position, il est dessus par
+       *    construction, quelle que soit la precision. */
+      if (!soiMeme && (j.ou.prec || 100) > MINE_PREC_MAX) continue;
+      /* 3. N'avoir pas BOUGE depuis l'alerte — c'est ce qu'on annonce aux joueurs, et
+       *    c'est la mesure la plus fiable dont on dispose : le deplacement d'un meme
+       *    telephone, dont le biais s'annule. */
+      if (j.ouAlerte && metresEntre(j.ou, j.ouAlerte) > MINE_FUITE) continue;
       j.vies = 0;
       j.vivant = false;
       j.renaitA = t + RENAISSANCE;
@@ -395,6 +419,14 @@ setInterval(tic, 1000);
  * Ce battement-ci ne pousse que s'il se passe quelque chose. */
 setInterval(() => {
   if (P.phase !== 'partie') return;
+  const t = maintenant();
+  /* On retient OU CHACUN ETAIT quand il a ete prevenu : c'est le point de depart de sa
+   * fuite, et donc la seule facon de savoir s'il a bouge. */
+  for (const j of P.joueurs.values()) {
+    const d = dangerDe(j, t);
+    if (d > 0 && !j.ouAlerte && j.ou) j.ouAlerte = { lat: j.ou.lat, lon: j.ou.lon };
+    if (!d && !P.mines.some((m) => m.amorceeA)) j.ouAlerte = null;
+  }
   if (explosions()) pousse();
   else if (P.mines.some((m) => m.amorceeA)) pousse();
 }, 250);
