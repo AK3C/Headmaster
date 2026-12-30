@@ -599,7 +599,9 @@ const COULEUR_T = `function essaiCouleurs() {
          a cote de la brute montre ce que le lissage absorbe. Et les coordonnees sont
          coupees aux QUATRE DERNIERS chiffres — les premiers ne changent jamais et
          rendaient illisible le seul endroit ou il se passe quelque chose. */
-      const coupe = /…\d{4}, …\d{4}/.test(sansCorps);
+      /* quatre antislashs : on est dans un template literal, qui en mange un (voir
+         docs/bancs.md — le piege a deja coute un banc qui mentait) */
+      const coupe = /…\\d{4}, …\\d{4}/.test(sansCorps);
       return gpsEnTete && gpsActif && coupe
         && ['gps', 'médiane', 'mesures', 'vêtement', 'position', 'angle']
           .every((m) => sansCorps.includes(m));
