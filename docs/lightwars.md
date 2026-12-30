@@ -891,3 +891,26 @@ Les deux reproches portaient sur la meme erreur de conception.
 - Ce qu'on **retranche** a la distance pour prevenir et pour declencher reste plafonne a
   6 m (`MINE_PREC_ALERTE`) : rater un declenchement rend la mine invisible, un
   declenchement de trop laisse trois secondes pour courir.
+
+## Le debogueur montre toutes les mines (30 decembre 2026)
+
+« Les mines n'explosent toujours pas au contact des autres joueurs » — et aucun moyen de
+savoir pourquoi. Le panneau de diagnostic affiche donc **une ligne par mine posee**, pour
+**chaque** joueur, les siennes comprises :
+
+    mine  Capou · 2.6 m · prête
+    mine  Moi   · 0.4 m · ton camp
+    mine  Fk    · 12.1 m · amorcée
+
+Trois choses y sont, et la troisieme est celle qui manquait :
+
+- **le nom du poseur** — « mine [nom] », comme demande ;
+- **sa propre distance** a cette mine, calculee **par le salon** (lui seul a les
+  positions ; le client, lui, n'a jamais eu les coordonnees des autres) ;
+- **ce qui l'empeche d'y sauter**, nomme dans l'ordre ou le declencheur le verifie :
+  `tu n'as pas de position` · `ton camp` · `ton GPS est perdu` · `trop loin` · `prête`.
+
+**La reponse la plus frequente sera « ton camp »** : une mine ne se declenche que sur un
+ADVERSAIRE du poseur. Deux joueurs de la meme equipe peuvent se marcher dessus sans
+jamais rien faire sauter — c'est voulu, mais ca se confond avec une panne tant que rien
+ne le dit.

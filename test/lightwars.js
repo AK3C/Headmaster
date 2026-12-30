@@ -226,6 +226,15 @@ async function arbitrage() {
   await new Promise((r) => setTimeout(r, 600));
   const dort = await premierEtat('');
   ok('personne a proximite : la mine dort', vu(dort, 'Passe').danger, 0);
+  /* LE DEBOGUEUR MONTRE TOUTES LES MINES, A TOUT LE MONDE, avec SA distance a chacune
+     et ce qui l'empeche d'y sauter : c'est la seule facon de comprendre pourquoi une
+     mine ne part pas — et la reponse la plus frequente sera « ton camp ». */
+  const mPasse = (vu(dort, 'Passe').mines || [])[0];
+  const mGuet = (vu(dort, 'Guet').mines || [])[0];
+  ok('chacun voit la mine, nommee par son poseur', `${mPasse && mPasse.de}/${mGuet && mGuet.de}`, 'Guet/Guet');
+  ok('avec SA distance', (mPasse && mPasse.d) > 50 && (mGuet && mGuet.d) < 2, true);
+  ok('et ce qui la retient : son camp pour le poseur', mGuet && mGuet.pourquoi, 'ton camp');
+  ok('la distance pour celui d\'en face', mPasse && mPasse.pourquoi, 'trop loin');
   ok('et son poseur reste dessus sans rien craindre', vu(dort, 'Guet').danger, 0);
   await poste('ou', { id: passe.id, lat: 43.720012, lon: 5.18, prec: 5 });  /* il approche */
   await new Promise((r) => setTimeout(r, 700));

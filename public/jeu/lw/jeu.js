@@ -783,6 +783,18 @@ function panneauDiag(sigs, gens, iVise) {
         + ` <span class="mou">(cône ${Math.round(CONE_DEG + flou)}°)</span>`);
     }
   }
+  /* LES MINES, EN DIRECT. Une ligne par mine posee : a quelle distance on en est, si
+     elle dort ou si elle est amorcee, et — quand elle ne peut pas partir — POURQUOI.
+     C'est le salon qui calcule la distance : lui seul a les positions, et envoyer les
+     coordonnees donnerait la carte des pieges adverses. */
+  for (const m of (moi?.mines || [])) {
+    const etat = m.amorcee ? '<span class="non">amorcée</span>'
+      : (m.pourquoi === 'prête' ? '<span class="oui">prête</span>' : `<span class="mou">${m.pourquoi}</span>`);
+    /* le nom sort du libelle : « mine Capou » dans une colonne de 74 px passait a la
+       ligne, et une liste de mines qui se dedouble ne se lit plus */
+    lignes.push(`<b>mine</b> ${m.de} · ${m.d === null ? '—' : m.d + ' m'} · ${etat}`);
+  }
+  if (!(moi?.mines || []).length) lignes.push('<b>mines</b> <span class="mou">aucune posée</span>');
   $('#panDiag').innerHTML = lignes.join('<br>');
 }
 

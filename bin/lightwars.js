@@ -274,6 +274,7 @@ function vue() {
     ou: j.ou || null,
     danger: dangerDe(j, maintenantVue),
     mine: P.mines.some((m) => m.de === j.id && !m.amorceeA),
+    mines: minesPour(j),
   }));
   /* LE SCORE SE COMPTE SUR LES TOUCHES DONNEES, pas sur les touches recues. L'ancien
    * calcul attribuait a « l'autre equipe » ce qu'un joueur avait encaisse : avec deux
@@ -341,6 +342,31 @@ function metresEntre(a, b) {
   const x = Math.sin(dLat / 2) ** 2
     + Math.cos(enRad(a.lat)) * Math.cos(enRad(b.lat)) * Math.sin(dLon / 2) ** 2;
   return 2 * R * Math.asin(Math.min(1, Math.sqrt(x)));
+}
+
+/* CE QUE CHACUN VOIT DES MINES : sa distance a chacune, et ce qui l'empeche d'y sauter.
+ * Les COORDONNEES ne sortent pas du salon — les envoyer donnerait la carte des pieges
+ * adverses — mais la distance, elle, ne dit rien de plus que « tu chauffes », et c'est
+ * tout ce qu'il faut pour comprendre pourquoi une mine ne part pas.
+ * `pourquoi` nomme le premier obstacle rencontre, dans l'ordre ou le declencheur les
+ * verifie : c'est ce qu'on lit dans le debogueur quand rien n'explose. */
+function minesPour(j) {
+  return P.mines.map((m) => {
+    const poseur = P.joueurs.get(m.de);
+    const d = j.ou ? metresEntre(j.ou, m) : null;
+    let pourquoi = 'prête';
+    if (!j.ou) pourquoi = 'tu n\'as pas de position';
+    else if (poseur && (j.id === poseur.id || j.equipe === poseur.equipe)) pourquoi = 'ton camp';
+    else if ((j.ou.prec || 100) > MINE_PREC_MAX) pourquoi = 'ton GPS est perdu';
+    else if (d - Math.min(j.ou.prec || 100, MINE_PREC_ALERTE) > MINE_RAYON) pourquoi = 'trop loin';
+    return {
+      de: poseur ? poseur.nom : '?',
+      camp: poseur ? poseur.equipe : null,
+      amorcee: !!m.amorceeA,
+      d: d === null ? null : Math.round(d * 10) / 10,
+      pourquoi,
+    };
+  });
 }
 
 /* Le sursis de chacun : le plus court delai parmi les mines amorcees dont on ne peut
