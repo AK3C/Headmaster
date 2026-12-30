@@ -778,3 +778,27 @@ taille et interligne compris. **Vingt-six regles** de la page etaient dans ce ca
 le debut : ca ne se voyait pas tant que les tailles demandees restaient proches des 16 px
 par defaut, et ca a saute aux yeux le jour ou l'une d'elles demandait 64. Le banc lit
 desormais la feuille de style pour que ca ne revienne pas.
+
+## « Sans position, pas de mine » et le mode diagnostic (30 decembre 2026)
+
+- **LE REFUS DE MINE ETAIT MUET SUR SA CAUSE.** Le suivi de position tourne en fond
+  depuis l'entree en partie, mais il peut n'avoir **encore rien trouve** — en interieur,
+  un premier point GPS demande parfois une dizaine de secondes, et il peut ne jamais
+  venir. Le bouton **declenche desormais une recherche** (`getCurrentPosition`, ce qui
+  pose aussi la demande d'autorisation si elle ne l'a jamais ete), le dit (« on cherche
+  ta position… »), et pose la mine des qu'elle arrive. S'il n'y a vraiment pas de GPS :
+  « pas de GPS ici — pas de mine ». Le bouton se **grise** sans se desactiver : c'est
+  justement en appuyant qu'on lance la recherche.
+
+- **UN MODE DIAGNOSTIC**, parce qu'« on ne reconnait pas les bonnes personnes » ne se
+  corrige pas en devinant une fois de plus. Appui long sur les munitions (ou touche `d`),
+  et chaque corps detecte affiche :
+  - **la zone lue** (rectangle jaune) — si elle tombe sur le mur ou le pantalon, c'est le
+    reperage du torse qu'il faut revoir, pas les couleurs ;
+  - **la couleur lue** (une pastille, la meme traduction que celle du salon) — a comparer
+    d'un coup d'oeil au vrai vetement ;
+  - **les deux meilleurs candidats avec leurs scores** — a 0,40 contre 0,38, deux joueurs
+    se ressemblent trop ; si le bon est a 0,15, c'est la prise qui est ratee.
+
+  Ces trois symptomes appellent des corrections differentes, et c'est pour ca qu'il faut
+  les distinguer **avant** de toucher a quoi que ce soit.

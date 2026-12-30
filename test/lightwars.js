@@ -414,6 +414,15 @@ const COULEUR_T = `function essaiCouleurs() {
         sansRien: visable(ici, {}),
       };
     })(),
+    /* LE MODE DIAGNOSTIC. Il existe parce qu'« on ne reconnait pas les bonnes
+       personnes » ne se corrige pas en devinant : il montre la ZONE lue, la COULEUR
+       lue et les deux meilleurs scores, et chacune de ces trois choses appelle une
+       correction differente. */
+    diagEteintParDefaut: DIAG === false,
+    diagBascule: (() => { basculeDiag(); const on = DIAG; basculeDiag(); return on && !DIAG; })(),
+    /* la traduction case -> couleur doit etre la MEME que celle des pastilles du salon,
+       sans quoi le diagnostic montrerait autre chose que ce que le vestiaire affiche */
+    diagTeintes: [teinteLue(1), teinteLue(17), teinteLue(25)].join(' '),
     /* UN NOM POUR UN SEUL CORPS. Nomme chacun dans son coin, deux personnes a l'ecran
        revendiquent le meme joueur — et c'est la que la reconnaissance se trompe : celui
        qu'on vise lui ressemble a 0,55, le voisin a 0,95, et c'est pourtant le premier
@@ -715,6 +724,10 @@ setTimeout(async () => {
   ok('ni a quatre metres, ou la direction est indecidable', g.position.procheDerriere, true);
   ok('une position d\'il y a une minute ne dit plus rien', g.position.vieux, true);
   ok('et sans capteurs, on joue comme avant', g.position.sansRien, true);
+  ok('le diagnostic est eteint par defaut', g.diagEteintParDefaut, true);
+  ok('et il se bascule', g.diagBascule, true);
+  ok('ses couleurs sont celles des pastilles du salon', g.diagTeintes,
+    'rgb(238,43,43) rgb(43,43,238) rgb(130,130,130)');
   ok('nommes chacun dans son coin, deux corps revendiquent le meme joueur',
     g.exclusif.chacun, 'Lea,Lea');
   ok('resolus ensemble, le nom va au mieux place', g.exclusif.ensemble, ',Lea');

@@ -592,11 +592,14 @@ async function boucle() {
      prenom au-dessus de deux personnes, c'est le symptome visible de l'erreur qu'on
      vient de corriger au tir. */
   let noms = [];
+  let sigs = [];
+  let gens = [];
   if (px) {
     const ici = new Set((VUE?.joueurs || []).map((j) => j.id));
-    const gens = GENS.filter((g) => g.couleur && (!ici.size || ici.has(g.id)));
+    gens = GENS.filter((g) => g.couleur && (!ici.size || ici.has(g.id)));
     const amb = refLumiere(px);
-    noms = affecteCouleurs(corps.map((b) => signatureCouleur(px, torseDuCorps(b), amb)), gens);
+    sigs = corps.map((b) => signatureCouleur(px, torseDuCorps(b), amb));
+    noms = affecteCouleurs(sigs, gens);
   }
   corps.forEach((b, i) => {
     const dedans = b === vise;
@@ -604,6 +607,7 @@ async function boucle() {
     X.strokeStyle = dedans ? '#36c08a' : '#ffffff33';
     X.strokeRect(b.box[0], b.box[1], b.box[2], b.box[3]);
     b.qui = noms[i] || null;
+    if (DIAG) diagnostique(X, b, sigs[i], gens);
   });
   etiquettes(corps, V, C);
   $('#croix').classList.toggle('vise', !!viseur);
@@ -658,6 +662,51 @@ function etiquettes(corps, video, canvas) {
     e.style.left = Math.round(Math.min(Math.max(v.ex, 44), large - 44)) + 'px';
     e.style.top = Math.round(Math.min(Math.max(v.ey - 6, 30), haut - 40)) + 'px';
   }
+}
+
+/* ======================================== VOIR CE QUE LE TELEPHONE VOIT ===
+ * « Les personnes detectees sont toujours mauvaises » ne se corrige pas en devinant. Ce
+ * mode montre les trois choses qui peuvent clocher, et elles demandent des reponses
+ * differentes :
+ *   — LA ZONE lue (rectangle jaune) : si elle tombe sur le mur ou le pantalon, c'est le
+ *     reperage du torse qu'il faut revoir, pas les couleurs ;
+ *   — LA COULEUR lue (la pastille), comparee a celle qu'on voit du vetement ;
+ *   — LES DEUX MEILLEURS candidats avec leurs scores : s'ils sont a 0,40 et 0,38, deux
+ *     joueurs se ressemblent trop ; si le bon est a 0,15, c'est la prise qui est ratee.
+ */
+let DIAG = false;
+
+function diagnostique(X, corps, sig, gens) {
+  const z = torseDuCorps(corps);
+  X.setLineDash([6, 4]);
+  X.lineWidth = 2;
+  X.strokeStyle = '#ffd27a';
+  X.strokeRect(z[0], z[1], z[2], z[3]);
+  X.setLineDash([]);
+  if (!sig) return;
+  const notes = gens.map((g) => ({ nom: g.nom, s: ressemblanceCouleur(sig, g.couleur) }))
+    .sort((a, b) => b.s - a.s).slice(0, 2);
+  X.fillStyle = '#ffd27a';
+  X.font = '600 20px sans-serif';
+  const texte = notes.map((n) => `${n.nom} ${n.s.toFixed(2)}`).join(' · ') || 'personne';
+  X.fillText(texte, corps.box[0], corps.box[1] + corps.box[3] + 24);
+  /* la couleur lue, en gros : on la compare d'un coup d'oeil au vrai vetement */
+  const i = sig.indexOf(Math.max(...sig));
+  X.fillStyle = teinteLue(i);
+  X.fillRect(corps.box[0], corps.box[1] + corps.box[3] + 32, 26, 26);
+}
+
+/* Meme traduction que celle du salon pour les pastilles du vestiaire : case dominante de
+   l'histogramme vers une couleur qu'on peut regarder. */
+function teinteLue(i) {
+  if (i >= TEINTES * SATS) { const v = [40, 130, 225][i - TEINTES * SATS]; return `rgb(${v},${v},${v})`; }
+  const t = Math.floor(i / SATS) / TEINTES, sat = (i % SATS) ? 0.85 : 0.45;
+  const l = 0.55, amp = sat * Math.min(l, 1 - l);
+  const k = (n) => {
+    const a = (n + t * 12) % 12;
+    return Math.max(0, Math.min(255, Math.round(255 * (l - amp * Math.max(-1, Math.min(a - 3, 9 - a, 1))))));
+  };
+  return `rgb(${k(0)},${k(8)},${k(4)})`;
 }
 
 /* ------------------------------------------------------------------------- le tir */
@@ -817,6 +866,9 @@ function dessineJeu() {
   const bM = $('#mine');
   if (bM) {
     bM.classList.toggle('posee', !!moi.mine);
+    /* `sansGps` ne desactive pas le bouton : il le grise. Appuyer dessus reste le moyen
+       de LANCER la recherche de position, et un bouton eteint ne s'appuie pas. */
+    bM.classList.toggle('sansGps', !moi.ou);
     bM.disabled = !moi.vivant;
   }
   const alerte = $('#alerteMine');
@@ -1161,16 +1213,57 @@ $('#recharger').addEventListener('pointerdown', (e) => { e.preventDefault(); rec
 $('#viser').addEventListener('pointerdown', (e) => { e.preventDefault(); vise(); });
 $('#mine').addEventListener('pointerdown', (e) => { e.preventDefault(); poseMine(); });
 
+/* Le diagnostic se cache derriere un APPUI LONG sur les munitions : il n'a rien a faire
+   dans une partie ordinaire, mais il doit s'ouvrir sans clavier quand ca se passe mal. */
+function basculeDiag() {
+  DIAG = !DIAG;
+  annonce(DIAG ? 'diagnostic activé' : 'diagnostic coupé', '#e0a33a');
+  bip(DIAG ? 900 : 500, 0.05, 'square', 0.1);
+}
+{
+  let minuteur = null;
+  const muns = $('#muns');
+  muns.style.pointerEvents = 'auto';
+  muns.addEventListener('pointerdown', () => { minuteur = setTimeout(basculeDiag, 600); });
+  for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) {
+    muns.addEventListener(ev, () => { if (minuteur) { clearTimeout(minuteur); minuteur = null; } });
+  }
+}
+
 /* On pose la mine ou l'on se trouve : c'est le salon qui le sait, puisque c'est lui qui
    recoit nos positions. Sans position, pas de mine — et il le dit. */
 async function poseMine() {
   if (typeof ROBO !== 'undefined' && ROBO.on) return;     /* pas de mines contre les robots */
+  /* SANS POSITION, ON LA DEMANDE AU LIEU DE REFUSER. Le suivi de position tourne en
+     fond, mais il peut n'avoir encore rien trouve — en interieur, un premier point GPS
+     demande parfois une dizaine de secondes. Le bouton declenche donc une recherche, le
+     dit, et pose la mine des qu'elle arrive. */
+  if (!MON_OU || typeof MON_OU.lat !== 'number') {
+    annonce('on cherche ta position…', '#e0a33a');
+    const eu = await unPoint();
+    if (!eu) { annonce('pas de GPS ici — pas de mine', '#8b97a8'); return; }
+  }
   try {
     const r = await envoie('mine');
     if (r.ignore) return;
     bip(300, 0.08, 'square', 0.12);
     annonce(r.amorcee ? 'MINE AMORCÉE' : 'mine posée', '#e0a33a');
   } catch (e) { annonce(e.message, '#8b97a8'); }
+}
+
+/* Un point, tout de suite, et on l'envoie : c'est aussi ce qui declenche la demande
+   d'autorisation si elle n'a jamais ete posee. */
+function unPoint() {
+  return new Promise((ok) => {
+    if (!navigator.geolocation) return ok(false);
+    navigator.geolocation.getCurrentPosition(async (p) => {
+      MON_OU = Object.assign(MON_OU || {}, {
+        lat: p.coords.latitude, lon: p.coords.longitude,
+        prec: Math.max(1, p.coords.accuracy || 100),
+      });
+      try { await envoie('ou', MON_OU); ok(true); } catch { ok(false); }
+    }, () => ok(false), { enableHighAccuracy: true, maximumAge: 10000, timeout: 12000 });
+  });
 }
 
 /* Le zoom est NUMERIQUE : on agrandit l'image recue, on ne demande rien a l'objectif.
@@ -1219,6 +1312,7 @@ document.addEventListener('keydown', (e) => {
   if (e.code === 'Space') { e.preventDefault(); tire(); }
   if (e.code === 'KeyR') { e.preventDefault(); recharge(); }
   if (e.code === 'KeyV') { e.preventDefault(); vise(); }
+  if (e.code === 'KeyD') { e.preventDefault(); basculeDiag(); }
 });
 
 /* ========================================================================= demarrage === */
