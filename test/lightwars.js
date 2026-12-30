@@ -363,6 +363,26 @@ const COULEUR_T = `function essaiCouleurs() {
       GENS = avant; VUE = vAvant;
       return { nomme: r && r.sur ? r.nom : null, sansFiltre: sans && sans.sur ? sans.nom : null };
     })(),
+    /* UN NOM POUR UN SEUL CORPS. Nomme chacun dans son coin, deux personnes a l'ecran
+       revendiquent le meme joueur — et c'est la que la reconnaissance se trompe : celui
+       qu'on vise lui ressemble a 0,55, le voisin a 0,95, et c'est pourtant le premier
+       qui recoit le nom. Resolus ENSEMBLE, le nom va au mieux place et l'autre prend ce
+       qui lui reste. */
+    exclusif: (() => {
+      const rouge = Array.from({ length: 27 }, (_, i) => (i === 1 ? 1 : 0));
+      const presque = Array.from({ length: 27 }, (_, i) => (i === 1 ? 0.6 : (i === 2 ? 0.4 : 0)));
+      const bleu = Array.from({ length: 27 }, (_, i) => (i === 17 ? 1 : 0));
+      const gens = [{ id: 'lea', nom: 'Lea', couleur: rouge }, { id: 'tom', nom: 'Tom', couleur: bleu }];
+      const avant = GENS, vAvant = VUE;
+      GENS = gens; VUE = { joueurs: gens.map((g) => ({ id: g.id })) };
+      const chacun = [nommeParCouleur(presque), nommeParCouleur(rouge)]
+        .map((x) => (x && x.sur ? x.nom : null)).join(',');
+      const ensemble = affecteCouleurs([presque, rouge], gens).map((x) => (x ? x.nom : null)).join(',');
+      /* et un corps qui ne ressemble a personne d'autre garde bien son propre nom */
+      const deuxJoueurs = affecteCouleurs([bleu, rouge], gens).map((x) => (x ? x.nom : null)).join(',');
+      GENS = avant; VUE = vAvant;
+      return { chacun, ensemble, deuxJoueurs };
+    })(),
     /* PLUS AUCUN VISAGE DANS LA CHAINE : ni modele charge, ni fonction pour en deduire
        un torse. Le banc le verifie, parce que c'est la tentation evidente au prochain
        bug de reconnaissance — et qu'un visage est cache par le telephone qu'on tient. */
@@ -622,6 +642,10 @@ setTimeout(async () => {
   /* La reference se prend desormais AVEC LA MEME FONCTION que le jeu : il ne reste
      aucune seconde facon de viser un torse, donc aucun ecart possible entre les deux. */
   ok('plus rien ne depend d\'un visage', g.sansVisage, true);
+  ok('nommes chacun dans son coin, deux corps revendiquent le meme joueur',
+    g.exclusif.chacun, 'Lea,Lea');
+  ok('resolus ensemble, le nom va au mieux place', g.exclusif.ensemble, ',Lea');
+  ok('et deux personnes distinctes gardent chacune la leur', g.exclusif.deuxJoueurs, 'Tom,Lea');
   ok('les anciens pseudos ne volent plus l\'identification', g.doubles.nomme, 'Antoine');
   /* et sans le filtre, c'est bien un PARTI qui gagnait — le controle du dessus ne
      prouverait rien si le cas d'avant passait deja. */

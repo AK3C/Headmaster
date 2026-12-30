@@ -682,3 +682,36 @@ camp, c'est surtout defaire ces raccourcis.
   haut d'ecran alors qu'on joue a deux, c'est une colonne a lire pour rien. En **solo**,
   il n'y a donc qu'un score — et les robots encore debout se comptent a cote de la vague,
   la ou on lit le temps a plusieurs.
+
+## GPS et gyroscope : non. Un nom par corps : oui (30 decembre 2026)
+
+Antoine : « tu pourrais utiliser le gps + gyroscope pour eviter les erreurs de
+reconnaissance ? » L'idee est juste — il manque bien une information pour departager —
+mais **les capteurs ne portent pas sur le cas a departager** :
+
+| cap faux de… | ecart lateral a 4 m |
+|---|---|
+| 10° | 0,7 m |
+| 20° | **1,5 m** |
+| 40° | 3,4 m |
+
+Deux joueurs cote a cote sont a **0,8 – 1,5 m** l'un de l'autre, et la boussole derive de
+20 a 40° en interieur : le controle se tromperait exactement la ou l'on compte sur lui.
+Le GPS, lui, donne 3 a 5 m en plein ciel et 10 a 20 sous un toit — il place toute la
+famille au meme point. Ils ne trancheraient que des cas qu'on traite deja autrement (un
+joueur parti, un absent).
+
+**Ce qui manquait vraiment etait gratuit : une personne ne peut pas etre a deux
+endroits.** Chaque corps etait nomme dans son coin, donc deux personnes a l'ecran
+pouvaient revendiquer le meme joueur — et c'est precisement la que ca se trompait : celui
+qu'on vise ressemble a Lea a 0,55, le voisin a 0,95, et c'est pourtant le premier qui
+recevait le nom.
+
+`affecteCouleurs` resout donc les corps **ensemble** : toutes les paires (corps, joueur)
+sont classees par ressemblance, on sert la meilleure d'abord, et l'on retire au fur et a
+mesure le corps et le joueur deja pris. Celui qu'on vise herite de son meilleur choix
+**encore libre**. Mesure au banc : nommes separement, deux corps rendent `Lea,Lea` ;
+resolus ensemble, `—,Lea`.
+
+Les **etiquettes** passent par la meme affectation : voir deux fois le meme prenom
+au-dessus de deux personnes est le symptome visible de l'erreur qu'on corrige au tir.

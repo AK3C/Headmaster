@@ -363,6 +363,45 @@ function ressemblanceCouleur(a, b) {
   return s;
 }
 
+/* ============== UN NOM NE PEUT DESIGNER QU'UN SEUL CORPS ===
+ * Chaque corps etait nomme dans son coin : deux personnes a l'ecran pouvaient donc
+ * revendiquer le meme joueur, et c'est exactement la que la reconnaissance se trompe —
+ * celui qu'on vise ressemble a Lea a 0,50, le voisin lui ressemble a 0,80, et c'est
+ * pourtant le premier qui recoit le nom.
+ *
+ * On resout donc les corps ENSEMBLE : on classe toutes les paires (corps, joueur) par
+ * ressemblance et on sert la meilleure d'abord, en retirant au fur et a mesure le corps
+ * et le joueur deja pris. Celui qu'on vise herite alors de son MEILLEUR choix encore
+ * libre — pas d'un nom que son voisin porte mieux que lui.
+ *
+ * Antoine proposait un controle par GPS et boussole. Les chiffres s'y opposent : la
+ * boussole derive de 20 degres en interieur, ce qui deplace la visee de 1,5 m a quatre
+ * metres — la distance meme entre deux joueurs cote a cote —, et le GPS les place tous
+ * au meme endroit (3 a 5 m en plein ciel, 10 a 20 sous un toit). Le capteur ne
+ * trancherait donc pas le cas a trancher. L'exclusivite, elle, ne coute rien et porte
+ * precisement sur ce cas.
+ */
+function affecteCouleurs(sigs, gens) {
+  const paires = [];
+  for (let i = 0; i < sigs.length; i++) {
+    if (!sigs[i]) continue;
+    for (const g of gens) {
+      if (!g.couleur) continue;
+      const s = ressemblanceCouleur(sigs[i], g.couleur);
+      if (s >= SEUIL_COUL) paires.push({ i, g, s });
+    }
+  }
+  paires.sort((a, b) => b.s - a.s);
+  const parCorps = new Array(sigs.length).fill(null);
+  const prisCorps = new Set(), prisGens = new Set();
+  for (const p of paires) {
+    if (prisCorps.has(p.i) || prisGens.has(p.g.id)) continue;
+    prisCorps.add(p.i); prisGens.add(p.g.id);
+    parCorps[p.i] = { id: p.g.id, nom: p.g.nom, s: p.s, sur: true };
+  }
+  return parCorps;
+}
+
 function nommeParCouleur(sig) {
   if (!sig) return null;
   /* ON NE COMPARE QU'AUX JOUEURS ENCORE LA. La liste des couleurs est chargee une fois
@@ -489,13 +528,23 @@ async function boucle() {
      la ou un descripteur de visage couterait 1,8 s par image. Le visage reste pour le
      TIR, ou il faut etre sur ; ici il ne s'agit que d'ecrire un nom au-dessus d'un dos. */
   const px = pixelsDe(V);
-  for (const b of corps) {
+  /* Les etiquettes aussi passent par l'affectation exclusive : voir deux fois le meme
+     prenom au-dessus de deux personnes, c'est le symptome visible de l'erreur qu'on
+     vient de corriger au tir. */
+  let noms = [];
+  if (px) {
+    const ici = new Set((VUE?.joueurs || []).map((j) => j.id));
+    const gens = GENS.filter((g) => g.couleur && (!ici.size || ici.has(g.id)));
+    const amb = refLumiere(px);
+    noms = affecteCouleurs(corps.map((b) => signatureCouleur(px, torseDuCorps(b), amb)), gens);
+  }
+  corps.forEach((b, i) => {
     const dedans = b === vise;
     X.lineWidth = dedans ? 4 : 2;
     X.strokeStyle = dedans ? '#36c08a' : '#ffffff33';
     X.strokeRect(b.box[0], b.box[1], b.box[2], b.box[3]);
-    b.qui = px ? nommeParCouleur(signatureCouleur(px, torseDuCorps(b))) : null;
-  }
+    b.qui = noms[i] || null;
+  });
   etiquettes(corps, V, C);
   $('#croix').classList.toggle('vise', !!viseur);
   requestAnimationFrame(boucle);
@@ -588,13 +637,17 @@ async function tire() {
       ctx.drawImage(V, 0, 0);
       const r = await human.detect(c);
 
-      const corps = laVisee(r?.body || [], V, c);
+      const tous = r?.body || [];
+      const corps = laVisee(tous, V, c);
       if (corps) {
-        /* UNE SEULE QUESTION : de quelle couleur est ce torse, et a qui appartient-elle.
-           Plus de visage a chercher, donc plus de detection a payer, et plus de cas ou
-           la personne est la mais « inconnue » parce qu'elle tenait son telephone
-           devant sa figure. */
-        const id = nommeParCouleur(signatureCouleur(ctx, torseDuCorps(corps)));
+        /* On nomme TOUS les corps de l'image d'un coup, pas seulement celui qu'on vise :
+           c'est ce qui permet a un voisin de reclamer le nom qui lui va mieux, et donc
+           a notre cible de recevoir le sien. */
+        const ici = new Set((VUE?.joueurs || []).map((j) => j.id));
+        const gens = GENS.filter((g) => g.couleur && (!ici.size || ici.has(g.id)));
+        const amb = refLumiere(ctx);
+        const sigs = tous.map((b) => signatureCouleur(ctx, torseDuCorps(b), amb));
+        const id = affecteCouleurs(sigs, gens)[tous.indexOf(corps)];
         if (id && id.sur) {
           const vu = VUE.joueurs.find((j) => j.id === id.id);
           if (vu && vu.equipe !== moi.equipe && vu.vivant) cible = id.id;
