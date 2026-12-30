@@ -544,12 +544,15 @@ const COULEUR_T = `function essaiCouleurs() {
          position, filtre d'angle. Des coordonnees figees ou une marge de vingt metres
          expliquent la moitie des surprises, encore faut-il les voir. */
       const gpsEnTete = /^gps/i.test(document.querySelector('#panDiag').textContent.trim());
-      /* ON VA CHERCHER LA POSITION : `watchPosition` ne rappelle son callback que si
+      /* ON VA CHERCHER LA POSITION. Le suivi passif ne rappelle son callback que si
          elle change assez, donc en interieur elle fige et le salon garde indefiniment
          le dernier point. Une mesure fraiche est demandee toutes les trois secondes, et
          le panneau COMPTE les mesures — sans ce compteur, « le GPS ne bouge pas » et
          « on ne recoit plus rien » donnent le meme ecran. */
-      const gpsActif = /maximumAge:\s*0/.test(suisMaPosition.toString())
+      /* DEUX ANTISLASHS : ce controle vit dans un template literal, ou un antislash
+         suivi de « s » est un echappement inconnu — il devient un simple « s », et la
+         regex ne matche plus rien. Le banc disait « faux » sur un code juste. */
+      const gpsActif = /maximumAge:\\s*0/.test(suisMaPosition.toString())
         && /getCurrentPosition/.test(suisMaPosition.toString());
       VUE = vAvant; GENS = gAvant;
       return gpsEnTete && gpsActif

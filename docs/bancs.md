@@ -280,3 +280,20 @@ mais rien de neuf n'etait arrive dans la conversation, et c'est ce que l'on rema
 
 Regle : **une version = un nom de fichier**. `maquette-v2-xxx.png`, pas `maquette-xxx.png`
 reecrit. Ecraser un PNG deja pousse n'a aucun effet visible dans le flux.
+
+
+## Un antislash dans un template literal (30 decembre 2026, `test/lightwars.js`)
+
+Les expressions que le banc envoie au navigateur vivent dans des **template literals**
+(`const VISEE = \`...\``). Deux pieges s'y cachent, et tous deux rendent un banc qui ment
+plutot qu'un banc qui casse :
+
+- **un backtick dans un commentaire ferme le template.** Ecrire `` `watchPosition` ``
+  dans une explication coupe la chaine en deux et le fichier ne se charge plus ;
+- **un antislash suivi d'une lettre est un echappement inconnu, et disparait.** La regex
+  `/maximumAge:\s*0/` ecrite dans un template devient `/maximumAges*0/` : elle ne matche
+  plus rien, le controle rend « faux », et l'on cherche le defaut dans le code teste
+  alors qu'il est dans le test. Il faut **doubler** l'antislash.
+
+Regle simple : dans ces blocs, pas de backtick dans les commentaires, et tout antislash
+destine a une regex s'ecrit en double.
