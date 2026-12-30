@@ -715,3 +715,36 @@ resolus ensemble, `—,Lea`.
 
 Les **etiquettes** passent par la meme affectation : voir deux fois le meme prenom
 au-dessus de deux personnes est le symptome visible de l'erreur qu'on corrige au tir.
+
+## Le filtre de position (30 decembre 2026)
+
+Antoine, apres avoir lu les chiffres ci-dessus : « rajoute quand meme le controle GPS et
+rotation, il ne faut regarder que les personnes raisonnablement touchables — je ne veux
+pas toucher quelqu'un qui est a l'autre bout de la salle. » L'usage est le bon, et il
+n'est pas celui que les chiffres refusaient : **ecarter l'absurde**, pas departager deux
+voisins.
+
+- **CE QU'IL FAIT** : chaque telephone publie sa position et son cap (`POST api/ou`, une
+  fois toutes les trois secondes), le salon les redistribue, et le tireur retire de ses
+  candidats ceux qu'il ne peut PAS etre en train de viser — au-dela de **30 m**, ou
+  au-dela d'un cone de **75°** autour de son cap.
+- **CE QU'IL NE FAIT PAS** : trancher entre deux personnes cote a cote. Il n'en a pas la
+  precision et ne doit pas pretendre l'avoir.
+- **SA REGLE DE CONDUITE, et c'est la partie qui compte : dans le doute, il laisse
+  passer.** Position absente, plus vieille que 30 s, ou trop imprecise pour la distance
+  en jeu — il se tait. Concretement : l'angle n'est consulte que si l'incertitude des
+  deux positions est **inferieure a la distance** qui les separe (a quatre metres avec
+  dix metres de marge, la direction est un tirage au sort), et jamais si le flou
+  angulaire depasse 50°. Un capteur qui hesite ne doit jamais empecher de jouer.
+- **TOUTES LES MARGES SONT ADDITIONNEES** : `prec` (la marge annoncee par chaque
+  telephone) voyage avec la position, et la distance doit depasser `30 m + prec_moi +
+  prec_autre` pour qu'on ecarte. Un GPS qui annonce 60 m de marge n'ecarte plus personne.
+- **Le rate le dit** : « trop loin, ou pas dans cette direction » quand des joueurs ont
+  ete retires par la position — la seule explication que le tireur puisse corriger en
+  bougeant.
+- Les capteurs ne sont demandes qu'**en entrant en partie**, et leur refus ne change rien
+  au jeu.
+
+Verification au banc : a 10 m dans l'axe on vise, a 100 m non, dans le dos a 50 m non —
+mais avec un GPS a 60 m de marge, a quatre metres, ou sur une position d'il y a une
+minute, **on ne tranche plus**.

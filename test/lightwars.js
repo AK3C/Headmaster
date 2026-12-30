@@ -363,6 +363,27 @@ const COULEUR_T = `function essaiCouleurs() {
       GENS = avant; VUE = vAvant;
       return { nomme: r && r.sur ? r.nom : null, sansFiltre: sans && sans.sur ? sans.nom : null };
     })(),
+    /* LE FILTRE DE POSITION. Grossier par construction : il n'a pas la precision de
+       departager deux voisins (boussole a 20-40 deg pres, GPS a 3-20 m), seulement
+       celle d'ecarter l'absurde. Sa regle de conduite est la partie a verifier : **dans
+       le doute, il laisse passer** — un capteur qui hesite ne doit pas empecher de
+       jouer. */
+    position: (() => {
+      const t = Date.now();
+      const ici = { ou: { lat: 43.7, lon: 5.18, prec: 5, cap: 0, quand: t } };
+      const la = (dlat, prec, age) => ({ ou: { lat: 43.7 + dlat, lon: 5.18, prec: prec || 5,
+        quand: t - (age || 0) } });
+      return {
+        metres: Math.round(distanceM(ici.ou, la(0.00045).ou)),       /* ~50 m */
+        devant: visable(ici, la(0.00009)),                            /* 10 m, dans l'axe */
+        tresLoin: visable(ici, la(0.0009)),                           /* 100 m */
+        dansLeDos: visable(ici, la(-0.0005)),                         /* 55 m derriere */
+        dosMaisFlou: visable(ici, la(-0.0005, 60)),                   /* idem, GPS a 60 m */
+        procheDerriere: visable(ici, la(-0.00004)),                   /* 4 m : angle indecidable */
+        vieux: visable(ici, la(0.0009, 60000)),                       /* position d'il y a une minute */
+        sansRien: visable(ici, {}),
+      };
+    })(),
     /* UN NOM POUR UN SEUL CORPS. Nomme chacun dans son coin, deux personnes a l'ecran
        revendiquent le meme joueur — et c'est la que la reconnaissance se trompe : celui
        qu'on vise lui ressemble a 0,55, le voisin a 0,95, et c'est pourtant le premier
@@ -642,6 +663,16 @@ setTimeout(async () => {
   /* La reference se prend desormais AVEC LA MEME FONCTION que le jeu : il ne reste
      aucune seconde facon de viser un torse, donc aucun ecart possible entre les deux. */
   ok('plus rien ne depend d\'un visage', g.sansVisage, true);
+  /* ---- le filtre de position ---- */
+  ok('les distances sont justes', g.position.metres, (v) => v >= 48 && v <= 52);
+  ok('quelqu\'un dans l\'axe, a dix metres, reste visable', g.position.devant, true);
+  ok('a cent metres, non', g.position.tresLoin, false);
+  ok('dans le dos a cinquante metres, non plus', g.position.dansLeDos, false);
+  /* LES TROIS SUIVANTS SONT LE COEUR DE LA REGLE : dans le doute, on laisse passer. */
+  ok('mais avec un GPS a soixante metres, on ne tranche pas', g.position.dosMaisFlou, true);
+  ok('ni a quatre metres, ou la direction est indecidable', g.position.procheDerriere, true);
+  ok('une position d\'il y a une minute ne dit plus rien', g.position.vieux, true);
+  ok('et sans capteurs, on joue comme avant', g.position.sansRien, true);
   ok('nommes chacun dans son coin, deux corps revendiquent le meme joueur',
     g.exclusif.chacun, 'Lea,Lea');
   ok('resolus ensemble, le nom va au mieux place', g.exclusif.ensemble, ',Lea');

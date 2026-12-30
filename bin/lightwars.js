@@ -238,6 +238,7 @@ function vue() {
     touches: j.touches, recu: j.recu, pret: !!j.couleur,
     munitions: j.munitions, renaitA: j.renaitA || 0, rechargeA: j.rechargeA || 0, vu: j.vu,
     arme: j.arme || ARME_PAR_DEFAUT, absent: !!j.partiA, teinte: teinteDe(j.couleur),
+    ou: j.ou || null,
   }));
   /* LE SCORE SE COMPTE SUR LES TOUCHES DONNEES, pas sur les touches recues. L'ancien
    * calcul attribuait a « l'autre equipe » ce qu'un joueur avait encaisse : avec deux
@@ -528,6 +529,25 @@ async function api(req, res, route, u) {
       id: j.id, nom: j.nom, equipe: j.equipe, couleur: j.couleur,
     }));
     return json(res, 200, { gens });
+  }
+
+  /* OU L'ON EST, ET VERS OU L'ON REGARDE. Le salon ne fait que redistribuer : c'est le
+   * telephone qui tire qui s'en sert, pour ecarter les candidats qu'il ne peut PAS etre
+   * en train de viser. Ces chiffres ne departagent jamais deux voisins — ils n'en ont
+   * pas la precision — ils eliminent l'absurde : quelqu'un a l'autre bout du jardin.
+   * `prec` (la marge annoncee par le telephone) voyage avec : sans elle, on ne saurait
+   * pas quand se taire. */
+  if (route === 'ou') {
+    const n = (x) => (typeof x === 'number' && isFinite(x) ? x : null);
+    const lat = n(d.lat), lon = n(d.lon);
+    if (lat === null || lon === null) return json(res, 400, { ko: 'position invalide' });
+    joueur.ou = {
+      lat, lon,
+      prec: Math.max(1, Math.min(500, n(d.prec) || 100)),
+      cap: n(d.cap),
+      quand: maintenant(),
+    };
+    return json(res, 200, { ok: true });
   }
 
   if (route === 'tir') return json(res, 200, arbitre(joueur, String(d.cible || '')));

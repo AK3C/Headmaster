@@ -363,6 +363,59 @@ function ressemblanceCouleur(a, b) {
   return s;
 }
 
+/* ========================= OU L'ON EST, ET QUI ON PEUT VISER ===
+ * Un filtre GROSSIER, et il faut le dire d'emblee : ces capteurs ne departagent pas deux
+ * personnes cote a cote. La boussole derive de 20 a 40 degres en interieur — 1,5 m
+ * d'ecart a quatre metres, soit la distance meme entre deux joueurs — et le GPS annonce
+ * 3 a 5 m en plein ciel, 10 a 20 sous un toit. Leur seul emploi honnete est d'ecarter
+ * l'ABSURDE : on ne touche pas quelqu'un qui est a l'autre bout du jardin, ou derriere
+ * soi, meme si son t-shirt ressemble.
+ *
+ * REGLE DE CONDUITE : quand on ne sait pas, on n'ecarte rien. Position trop vieille,
+ * absente, trop imprecise pour la distance en jeu — le filtre se tait. Un capteur qui
+ * doute ne doit jamais empecher de jouer.
+ */
+const PORTEE_M = 30;       /* au-dela, on ne vise plus personne : large pour un jardin */
+const CONE_DEG = 75;       /* demi-angle accepte : champ de la camera + derive de boussole */
+const OU_FRAIS = 30000;    /* une position plus vieille que ca ne dit plus rien */
+
+const rad = (d) => (d * Math.PI) / 180;
+
+function distanceM(a, b) {
+  const R = 6371000;
+  const dLat = rad(b.lat - a.lat), dLon = rad(b.lon - a.lon);
+  const x = Math.sin(dLat / 2) ** 2
+    + Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(dLon / 2) ** 2;
+  return 2 * R * Math.asin(Math.min(1, Math.sqrt(x)));
+}
+
+function capVers(a, b) {
+  const dLon = rad(b.lon - a.lon);
+  const y = Math.sin(dLon) * Math.cos(rad(b.lat));
+  const x = Math.cos(rad(a.lat)) * Math.sin(rad(b.lat))
+    - Math.sin(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.cos(dLon);
+  return (Math.atan2(y, x) * 180 / Math.PI + 360) % 360;
+}
+
+const ecartCap = (a, b) => Math.abs(((a - b + 540) % 360) - 180);
+
+/* Rend `true` des qu'un doute subsiste : c'est un filtre d'exclusion, pas une preuve. */
+function visable(moi, autre, maintenant) {
+  if (!moi || !autre || !moi.ou || !autre.ou) return true;
+  const t = maintenant || Date.now();
+  if (t - moi.ou.quand > OU_FRAIS || t - autre.ou.quand > OU_FRAIS) return true;
+  const d = distanceM(moi.ou, autre.ou);
+  const marge = (moi.ou.prec || 100) + (autre.ou.prec || 100);
+  /* TROP LOIN, meme en lui pretant toute la marge d'erreur des deux telephones. */
+  if (d - marge > PORTEE_M) return false;
+  /* L'ANGLE NE VAUT QUE SI LA POSITION EST PLUS FINE QUE LA DISTANCE. A deux metres avec
+     dix metres d'incertitude, la direction est un tirage au sort : on se tait. */
+  if (typeof moi.ou.cap !== 'number' || !(d > marge)) return true;
+  const flou = Math.atan2(marge, Math.max(1, d)) * 180 / Math.PI;
+  if (flou > 50) return true;
+  return ecartCap(moi.ou.cap, capVers(moi.ou, autre.ou)) <= CONE_DEG + flou;
+}
+
 /* ============== UN NOM NE PEUT DESIGNER QU'UN SEUL CORPS ===
  * Chaque corps etait nomme dans son coin : deux personnes a l'ecran pouvaient donc
  * revendiquer le meme joueur, et c'est exactement la que la reconnaissance se trompe —
@@ -627,6 +680,7 @@ async function tire() {
 
   let cible = '';
   let rate = '';
+  let ecartes = 0;      /* joueurs retires par la position : trop loin, ou dans le dos */
   try {
     if (viseur) {
       /* on FIGE l'image : la cible a deja bouge quand la reponse arrive */
@@ -643,7 +697,10 @@ async function tire() {
         /* On nomme TOUS les corps de l'image d'un coup, pas seulement celui qu'on vise :
            c'est ce qui permet a un voisin de reclamer le nom qui lui va mieux, et donc
            a notre cible de recevoir le sien. */
-        const ici = new Set((VUE?.joueurs || []).map((j) => j.id));
+        const tousIds = (VUE?.joueurs || []);
+        const gardes = tousIds.filter((j) => j.id === MOI || visable(moi, j));
+        ecartes = tousIds.length - gardes.length;
+        const ici = new Set(gardes.map((j) => j.id));
         const gens = GENS.filter((g) => g.couleur && (!ici.size || ici.has(g.id)));
         const amb = refLumiere(ctx);
         const sigs = tous.map((b) => signatureCouleur(ctx, torseDuCorps(b), amb));
@@ -658,7 +715,10 @@ async function tire() {
              couleur a ete mal enregistree, et c'est la seule chose qu'on puisse
              corriger. Le meilleur score s'affiche : au-dessous de 0,55 il manque la
              ressemblance, au-dessus sans marge c'est que deux joueurs se ressemblent. */
-          rate = id ? `inconnu (${id.nom} ${id.s.toFixed(2)})` : 'personne d\'enregistré';
+          /* Si des joueurs ont ete retires par la position, c'est l'explication la plus
+             probable du rate — et la seule que le tireur puisse corriger en bougeant. */
+          rate = id ? `inconnu (${id.nom} ${id.s.toFixed(2)})`
+            : (ecartes ? 'trop loin, ou pas dans cette direction' : 'personne d\'enregistré');
         }
       }
     }
@@ -886,6 +946,7 @@ async function surEtat(v) {
 async function rejoinsLaPartie(v) {
   if (v) VUE = v;
   if (VUE?.phase === 'partie') {
+    suisMaPosition();
     try { GENS = (await envoie('visages')).gens; } catch { GENS = []; }
     viesVues = null;
     ecran('ecrJeu');
@@ -900,6 +961,46 @@ function ecoute() {
   fluxSSE = new EventSource(`api/flux?s=${encodeURIComponent(SECRET)}&j=${encodeURIComponent(MOI)}`);
   fluxSSE.onmessage = (e) => { try { surEtat(JSON.parse(e.data)); } catch { /* bruit */ } };
   fluxSSE.onerror = () => { /* EventSource se rebranche tout seul */ };
+}
+
+/* ====================================== LES CAPTEURS, EN FOND ===
+ * On ne les demande qu'une fois la partie commencee, et leur refus ne change rien au
+ * jeu : sans eux, `visable()` laisse tout passer. Le cap vient de la boussole ABSOLUE
+ * (iOS la donne a l'envers, d'ou la soustraction), la position d'un `watchPosition` peu
+ * gourmand — on n'a pas besoin du metre pres, seulement de l'ordre de grandeur.
+ */
+let MON_OU = null, ouEnvoye = 0, ouSuivi = null;
+
+function surCap(e) {
+  const brut = typeof e.webkitCompassHeading === 'number'
+    ? e.webkitCompassHeading
+    : (e.absolute && typeof e.alpha === 'number' ? (360 - e.alpha) % 360 : null);
+  if (brut === null) return;
+  if (!MON_OU) MON_OU = {};
+  MON_OU.cap = brut;
+}
+
+async function suisMaPosition() {
+  if (ouSuivi) return;
+  try {
+    const D = window.DeviceOrientationEvent;
+    if (D && typeof D.requestPermission === 'function') await D.requestPermission().catch(() => {});
+    window.addEventListener('deviceorientationabsolute', surCap, true);
+    window.addEventListener('deviceorientation', surCap, true);
+  } catch { /* sans boussole, on ne filtre que sur la distance */ }
+  if (!navigator.geolocation) return;
+  ouSuivi = navigator.geolocation.watchPosition((p) => {
+    MON_OU = Object.assign(MON_OU || {}, {
+      lat: p.coords.latitude, lon: p.coords.longitude,
+      prec: Math.max(1, p.coords.accuracy || 100),
+    });
+    const t = Date.now();
+    /* une fois toutes les trois secondes : la position d'un joueur qui court ne change
+       pas assez vite pour justifier davantage, et le salon n'est pas une balise */
+    if (t - ouEnvoye < 3000 || !SECRET || !MOI) return;
+    ouEnvoye = t;
+    envoie('ou', MON_OU).catch(() => { /* le filtre se taira, c'est tout */ });
+  }, () => { /* refus ou echec : on joue sans */ }, { enableHighAccuracy: true, maximumAge: 5000, timeout: 20000 });
 }
 
 /* ====================================================================== les ecrans === */
