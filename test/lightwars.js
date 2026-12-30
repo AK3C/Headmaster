@@ -160,6 +160,10 @@ async function arbitrage() {
   await poste('ou', { id: loin.id, lat: 43.7005, lon: 5.18, prec: 2 });     /* ~55 m */
   ok('la premiere mine se pose', (await poste('mine', { id: mineur.id })).amorcee, false);
   ok('la seconde amorce la premiere', (await poste('mine', { id: mineur.id })).amorcee, true);
+  /* UNE MINE EST UN PIEGE : elle s'amorce toute seule quand un ADVERSAIRE approche. La
+     premiere version n'explosait que si le poseur en posait une autre — une grenade a
+     retardement, pas une mine (« elles ne se declenchent pas quand quelqu'un passe
+     proche »). */
   const sursis = await premierEtat('');
   const vu = (e, nom) => (e.joueurs || []).find((j) => j.nom === nom) || {};
   ok('celui qui est dessus est prevenu', vu(sursis, 'Pres').danger, (v) => v > 1500 && v <= 3000);
@@ -170,7 +174,9 @@ async function arbitrage() {
   ok('passe le sursis, il saute', vu(apres, 'Pres').vivant, false);
   ok('toutes ses vies d\'un coup, pas une', vu(apres, 'Pres').vies, 0);
   ok('celui d\'en face est indemne', vu(apres, 'Loin').vivant, true);
-  ok('et le poseur saute avec, s\'il est reste dessus', vu(apres, 'Mineur').vivant, false);
+  /* UN PIEGE N'EST PAS DANGEREUX POUR CELUI QUI LE TEND. La mine tuait son poseur des
+     qu'il en posait une seconde sans s'eloigner — l'arme en devenait inutilisable. */
+  ok('le poseur ne saute pas sur sa propre mine', vu(apres, 'Mineur').vivant, true);
   for (const j of [mineur, pres, loin]) await poste('sors', { id: j.id });
 
   /* ET SURTOUT : CE QUI SAUVE. Une mine posee dans une maison tuait tout le monde —
@@ -193,7 +199,7 @@ async function arbitrage() {
   const reste = await poste('entre', { nom: 'Reste', equipe: 'bleu' });
   for (const j of [zap, flou, court, reste]) await poste('visage', { id: j.id, couleur: teinte });
   await poste('ou', { id: zap.id, lat: 43.71, lon: 5.18, prec: 4 });
-  await poste('ou', { id: flou.id, lat: 43.710009, lon: 5.18, prec: 15 });   /* 1 m, GPS flou */
+  await poste('ou', { id: flou.id, lat: 43.710009, lon: 5.18, prec: 40 });   /* 1 m, GPS perdu */
   await poste('ou', { id: court.id, lat: 43.710009, lon: 5.18, prec: 4 });
   await poste('ou', { id: reste.id, lat: 43.710009, lon: 5.18, prec: 4 });
   await poste('mine', { id: zap.id });
@@ -202,11 +208,35 @@ async function arbitrage() {
   await poste('ou', { id: court.id, lat: 43.710072, lon: 5.18, prec: 4 });   /* il s'enfuit */
   await new Promise((r) => setTimeout(r, 3200));
   const bilan = await premierEtat('');
-  ok('un GPS trop flou ne declare personne « dessus »', vu(bilan, 'Flou').vivant, true);
-  ok('mais le poseur, lui, est dessus par construction', vu(bilan, 'Zap').vivant, false);
+  ok('un GPS qui s\'avoue perdu ne declare personne « dessus »', vu(bilan, 'Flou').vivant, true);
+  ok('le poseur est intouchable par sa mine', vu(bilan, 'Zap').vivant, true);
   ok('celui qui a couru s\'en sort', vu(bilan, 'Court').vivant, true);
   ok('celui qui n\'a pas bouge, non', vu(bilan, 'Reste').vivant, false);
+  /* on libere la place : le salon n'accepte que huit joueurs */
   for (const j of [zap, flou, court, reste]) await poste('sors', { id: j.id });
+
+  /* ET LE DECLENCHEMENT LUI-MEME : un adversaire qui approche d'une mine DORMANTE
+     l'amorce, sans que son poseur ait a faire quoi que ce soit. */
+  const guet = await poste('entre', { nom: 'Guet', equipe: 'rouge' });
+  const passe = await poste('entre', { nom: 'Passe', equipe: 'bleu' });
+  for (const j of [guet, passe]) await poste('visage', { id: j.id, couleur: teinte });
+  await poste('ou', { id: guet.id, lat: 43.72, lon: 5.18, prec: 5 });
+  await poste('ou', { id: passe.id, lat: 43.7206, lon: 5.18, prec: 5 });   /* 66 m */
+  await poste('mine', { id: guet.id });
+  await new Promise((r) => setTimeout(r, 600));
+  const dort = await premierEtat('');
+  ok('personne a proximite : la mine dort', vu(dort, 'Passe').danger, 0);
+  ok('et son poseur reste dessus sans rien craindre', vu(dort, 'Guet').danger, 0);
+  await poste('ou', { id: passe.id, lat: 43.720012, lon: 5.18, prec: 5 });  /* il approche */
+  await new Promise((r) => setTimeout(r, 700));
+  const sonne = await premierEtat('');
+  ok('un adversaire qui approche l\'amorce tout seul', vu(sonne, 'Passe').danger, (v) => v > 0);
+  await new Promise((r) => setTimeout(r, 3000));
+  const fin = await premierEtat('');
+  ok('et il saute s\'il ne bouge pas', vu(fin, 'Passe').vivant, false);
+  ok('le poseur, lui, est toujours la', vu(fin, 'Guet').vivant, true);
+  for (const j of [guet, passe]) await poste('sors', { id: j.id });
+
 
   /* On peut aussi recharger AVANT d'etre a sec : le tir suivant est alors refuse. Il
      faut avoir tire au moins une fois — un chargeur plein n'a rien a recharger. */

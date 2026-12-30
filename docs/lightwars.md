@@ -867,3 +867,27 @@ trop imprecise pour la distance en jeu, ce qui le rend inoffensif en interieur.
 elle n'en fabriquait plus **aucune** — et le vestiaire perdait le seul endroit ou l'on
 verifie son propre scan. Le decoupage est desormais ecrit aux deux endroits, et le banc
 compare les couleurs rendues.
+
+
+## Une mine qui en est une (30 decembre 2026)
+
+Antoine : « les mines ne marchent pas du tout ! elles ne se declenchent pas quand
+quelqu'un d'autre passe proche, et elles se declenchent sur le poseur direct souvent ».
+Les deux reproches portaient sur la meme erreur de conception.
+
+- **CE N'ETAIT PAS UN PIEGE, c'etait une grenade a retardement.** La mine n'explosait que
+  si son poseur en posait une seconde ; personne d'autre ne pouvait la declencher. Elle
+  **s'amorce desormais toute seule** des qu'un **adversaire** entre dans son rayon
+  (`amorcePar`), et poser une seconde mine reste un moyen de la faire sauter a volonte.
+- **SON CAMP PASSE DESSUS.** Le poseur et ses coequipiers ne la declenchent pas, ne sont
+  pas alertes et **ne sont pas touches** : la version precedente tuait son poseur des
+  qu'il posait une seconde mine sans s'eloigner, ce qui rendait l'arme inutilisable. Un
+  piege ne doit pas etre dangereux pour celui qui le tend.
+- **LE SEUIL DE PRECISION PASSE DE 6 A 25 m.** A six metres, aucune mine n'explosait
+  jamais en interieur — c'est l'autre moitie de « elles ne se declenchent pas ». Ce n'est
+  pas ce seuil qui protege les joueurs, c'est **la fuite** : on previent, et deux metres
+  de deplacement sauvent. Le seuil ne sert plus qu'a ecarter un telephone qui s'avoue
+  perdu.
+- Ce qu'on **retranche** a la distance pour prevenir et pour declencher reste plafonne a
+  6 m (`MINE_PREC_ALERTE`) : rater un declenchement rend la mine invisible, un
+  declenchement de trop laisse trois secondes pour courir.

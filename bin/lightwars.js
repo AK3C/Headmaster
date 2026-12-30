@@ -94,15 +94,19 @@ const EQUIPES = ['rouge', 'bleu', 'violet'];
  */
 const MINE_RAYON = 3;      /* metres */
 const MINE_DELAI = 3000;   /* ms de sursis, une fois amorcee */
-/* AU-DELA, LE TELEPHONE NE SAIT PAS OU IL EST a trois metres pres : on ne peut alors
- * affirmer de personne qu'il etait dessus. Un GPS d'interieur annonce 10 a 20 m — c'est
- * pour ca qu'une mine posee dans une maison ne tuait QUE TOUT LE MONDE : chacun etait a
- * « zero metre » de chacun. */
-const MINE_PREC_MAX = 6;
+/* UNE POSITION PLUS FLOUE QUE CA N'EST PLUS UNE POSITION : on ne declenche ni ne tue
+ * sur un telephone qui s'avoue perdu. Le seuil est LARGE — ce n'est pas lui qui protege
+ * les joueurs, c'est la fuite (voir `MINE_FUITE`). Le tenir a six metres revenait a ce
+ * qu'une mine n'explose jamais en interieur, et c'est ce qu'Antoine a vu : « elles ne se
+ * declenchent pas quand quelqu'un passe proche ». */
+const MINE_PREC_MAX = 25;
 /* Et le vrai critere de survie est celui qu'on annonce aux joueurs : BOUGER. Le
  * deplacement d'un meme telephone sur trois secondes est bien plus fiable que sa
  * position absolue (le biais du GPS est commun aux deux mesures et s'annule). */
 const MINE_FUITE = 2;
+/* Ce qu'on retranche a la distance pour PREVENIR et pour DECLENCHER (jamais pour tuer) :
+ * un GPS qui annonce vingt metres mettrait sinon toute la maison en fuite. */
+const MINE_PREC_ALERTE = 6;
 
 const VIES = 3;            /* trois touches et on repart */
 const RENAISSANCE = 7000;  /* ms d'attente avant de revenir, et d'invulnerabilite */
@@ -347,10 +351,12 @@ function dangerDe(j, t) {
   let reste = 0;
   for (const m of P.mines) {
     if (!m.amorceeA) continue;
+    const poseur = P.joueurs.get(m.de);
+    if (poseur && (j.id === poseur.id || j.equipe === poseur.equipe)) continue;  /* son camp ne risque rien */
     /* On previent large, mais pas au point d'alerter la maison entiere : la marge prise
      * en compte est plafonnee, sinon un GPS qui annonce vingt metres mettrait tout le
      * monde en fuite a chaque mine. */
-    const d = metresEntre(j.ou, m) - Math.min(j.ou.prec || 100, MINE_PREC_MAX);
+    const d = metresEntre(j.ou, m) - Math.min(j.ou.prec || 100, MINE_PREC_ALERTE);
     if (d > MINE_RAYON) continue;
     const r = Math.max(0, m.amorceeA + MINE_DELAI - t);
     if (!reste || r < reste) reste = r;
@@ -369,15 +375,16 @@ function explosions() {
     const poseur = P.joueurs.get(m.de);
     for (const j of P.joueurs.values()) {
       if (!j.vivant || !j.ou) continue;
-      const soiMeme = poseur && poseur.id === j.id;
-      /* TROIS CONDITIONS, ET CHACUNE A SA RAISON.
-       * 1. Etre dessus selon la meilleure estimation — sans preter de marge, sinon dix
+      /* SON CAMP NE LA PREND PAS, LUI NON PLUS. La mine tuait son poseur des qu'il en
+       * posait une seconde sans s'eloigner — « elles se declenchent sur le poseur
+       * direct » — ce qui rendait l'arme inutilisable. Un piege ne doit pas etre
+       * dangereux pour celui qui le tend. */
+      if (poseur && (j.id === poseur.id || j.equipe === poseur.equipe)) continue;
+      /* 1. Etre dessus selon la meilleure estimation — sans preter de marge, sinon dix
        *    metres d'incertitude tueraient la piece entiere. */
       if (metresEntre(j.ou, m) > MINE_RAYON) continue;
-      /* 2. Que le telephone sache ou il est A CETTE ECHELLE. Celui qui a pose la mine
-       *    fait exception : elle a ete posee a SA position, il est dessus par
-       *    construction, quelle que soit la precision. */
-      if (!soiMeme && (j.ou.prec || 100) > MINE_PREC_MAX) continue;
+      /* 2. Que le telephone sache seulement ou il est. */
+      if ((j.ou.prec || 100) > MINE_PREC_MAX) continue;
       /* 3. N'avoir pas BOUGE depuis l'alerte — c'est ce qu'on annonce aux joueurs, et
        *    c'est la mesure la plus fiable dont on dispose : le deplacement d'un meme
        *    telephone, dont le biais s'annule. */
@@ -386,11 +393,10 @@ function explosions() {
       j.vivant = false;
       j.renaitA = t + RENAISSANCE;
       j.recu++;
-      if (poseur && poseur.id !== j.id && poseur.equipe !== j.equipe) poseur.touches++;
+      if (poseur) poseur.touches++;
       P.journal.push({
         t, equipe: poseur ? poseur.equipe : null,
-        texte: poseur && poseur.id === j.id ? `${j.nom} saute sur sa propre mine`
-          : `${j.nom} saute sur la mine${poseur ? ' de ' + poseur.nom : ''}`,
+        texte: `${j.nom} saute sur la mine${poseur ? ' de ' + poseur.nom : ''}`,
       });
     }
   }
@@ -423,9 +429,36 @@ setInterval(tic, 1000);
 /* LES MINES BATTENT PLUS VITE QUE LE RESTE. Un sursis de trois secondes verifie une fois
  * par seconde, c'est jusqu'a une seconde d'erreur sur l'explosion — un tiers du delai.
  * Ce battement-ci ne pousse que s'il se passe quelque chose. */
+/* UNE MINE EST UN PIEGE : elle s'amorce quand un ADVERSAIRE s'en approche. La premiere
+ * version n'explosait que si le poseur en posait une seconde — ce qui en faisait une
+ * grenade a retardement, pas une mine. Son poseur et ses coequipiers passent dessus sans
+ * la declencher, et ne la prennent pas : poser un piege ne doit pas etre dangereux pour
+ * son camp, sinon personne n'en pose. */
+function amorcePar(t) {
+  let bouge = false;
+  for (const m of P.mines) {
+    if (m.amorceeA) continue;
+    const poseur = P.joueurs.get(m.de);
+    for (const j of P.joueurs.values()) {
+      if (!j.vivant || !j.ou || j.id === m.de) continue;
+      if (poseur && j.equipe === poseur.equipe) continue;      /* son camp passe */
+      if ((j.ou.prec || 100) > MINE_PREC_MAX) continue;
+      /* On declenche LARGE (la marge compte, plafonnee) : rater un declenchement rend la
+       * mine invisible, alors qu'un declenchement de trop laisse trois secondes pour
+       * courir. */
+      if (metresEntre(j.ou, m) - Math.min(j.ou.prec || 100, MINE_PREC_ALERTE) > MINE_RAYON) continue;
+      m.amorceeA = t;
+      bouge = true;
+      break;
+    }
+  }
+  return bouge;
+}
+
 setInterval(() => {
   if (P.phase !== 'partie') return;
   const t = maintenant();
+  if (amorcePar(t)) pousse();
   /* On retient OU CHACUN ETAIT quand il a ete prevenu : c'est le point de depart de sa
    * fuite, et donc la seule facon de savoir s'il a bouge. */
   for (const j of P.joueurs.values()) {
